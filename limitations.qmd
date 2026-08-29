@@ -1,0 +1,154 @@
+---
+title: "Limitations"
+subtitle: "What is assumed, and what those assumptions cost"
+---
+
+```{r}
+#| label: setup
+#| include: false
+source("R/_common.R")
+mkt <- make_market()
+```
+
+Everything measured here is measured within the assumptions listed below.
+
+## What is assumed
+
+**The demand curves are invented.** The take-up curves in `R/market.R` are set by hand, so that
+weaker bands break even later and shop around less. Knowing the truth isn't a flaw here: a
+bandit is an online algorithm, a recorded dataset contains no answer for prices that were never
+offered, and "margin lost" is *defined* against the best price, so measuring it at all needs
+a market whose best price is known. What simulation can't tell you is whether these curves look
+like anyone's real book. Fitting them to real take-up data is the first thing a full study
+would do that this pilot doesn't.
+
+**Adverse selection is modelled, but its strength is chosen.** Loss rises with the price
+([chapter 4](04-what-a-plan-earns.qmd)), which is the right shape; how fast it rises is a number
+I picked. In a real book it would be estimated, and getting it wrong is one of the ordinary ways
+to lose money. It's also the assumption that moves the answer most:
+
+```{r}
+#| label: fig-selection-strength
+#| fig-cap: "The best price for each band, under four different strengths of adverse selection.
+#|   The value used here is marked."
+#| fig-height: 3.8
+ks <- c(0, 0.7, 1.5, 2.5)
+sw <- rbindlist(lapply(ks, function(k) {
+  m <- make_market(selection = k)
+  data.table(selection = k, band = seq_len(m$n_bands),
+             price = m$rates[m$best_rate_before])
+}))
+sw[, label := fifelse(selection == mkt$selection,
+                      sprintf("%.1f (used here)", selection), sprintf("%.1f", selection))]
+sw[, label := factor(label, levels = unique(label))]
+ggplot(sw, aes(band, price, colour = label)) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 2) +
+  scale_x_continuous(breaks = seq(1, mkt$n_bands, by = 2)) +
+  scale_y_continuous(labels = label_percent(accuracy = 1)) +
+  scale_colour_manual(values = c(pal$light, pal$main, pal$accent, pal$ink),
+                      name = "selection strength") +
+  labs(
+    title = "Stronger selection pushes the best price down, and flattens the grid",
+    subtitle = "With no selection at all the weakest bands are priced at the top of the card",
+    x = "Band", y = "Best price"
+  )
+```
+
+At zero the weakest bands are priced at the top of the card, because nothing stops a provider
+from charging more. As selection strengthens they're priced lower and the whole grid flattens.
+The direction isn't in doubt. The size of it here is a choice.
+
+**Only demand is learned. Risk isn't.** The rule learns take-up. Expected loss is given and
+stays given, so nothing here learns to price credit risk.
+
+That split is how the work is actually divided — the scorecard is rebuilt on a slow cycle with
+heavy governance, the pricing grid moves on a fast one — but it is still the ceiling on the
+claim. A delayed and censored outcome is a harder problem and this analysis doesn't touch it.
+Read the result as **demand learning under a risk-adjusted objective**, not as risk learning.
+
+**Only the shopper pays.** A provider earns from the merchant as well: a fee on the transaction,
+negotiated per merchant and often larger than the interest on a short plan. That revenue is
+missing here, and it changes two things. It shifts the profitable range of the card downwards,
+because a plan that breaks even on interest alone is already profitable once the merchant fee is
+counted. And it gives the provider a reason to price for volume that this model can't express,
+since every plan written also earns the fee. What it doesn't change is the comparison between
+the rules: the fee is the same whichever price is quoted.
+
+**Bands are given.** They arrive labelled and fixed, and how the grid is cut is an input here
+rather than a decision.
+
+The obvious objection is that a contextual bandit would price on the shopper's features and
+never need a grid. It wouldn't remove the question, though — **it would relocate it.** Such a
+model shares strength across shoppers through its features instead of across bands through a
+prior, and it meets the same cold start the moment a merchant or a category arrives that its
+features have never seen. "How much should this new context borrow from the ones we know" is
+this analysis, in a different parameterisation.
+
+A grid is also an operational fact, not only a modelling choice: a price has to be disclosed,
+configured and signed off, and monitoring needs populations rather than per-shopper functions.
+
+**The card is fixed.** `r mkt$n_rates` prices, chosen in advance, never revised.
+
+**Prices are treated as unrelated to each other, and they aren't.** Take-up falls as the price
+rises, in every band, and the rule doesn't know it: it holds `r mkt$n_rates` independent beliefs
+per band where a two-parameter demand curve would do. That is
+`r mkt$n_bands * mkt$n_rates` unknowns instead of `r 2 * mkt$n_bands`.
+
+The cost is measured rather than guessed. [Chapter 7](07-what-borrowing-buys.qmd) fits the curve
+and it removes about four times as much margin as the shared prior does — so **using the shape
+of demand comes first, and borrowing second.** That comparison flatters the curve, because this
+market generates take-up from the same shape the curve fits, and how much survives
+misspecification can't be measured in a simulator that isn't misspecified.
+
+**Margin is computed on the whole basket.** A plan paid over twelve months has a falling
+balance, so a real provider earns interest on less than the full `r eur(mkt$basket)`. Every
+price on the card is treated the same way here, so the comparison between them is unaffected,
+but the absolute figures are on the generous side.
+
+**The legal price cap isn't modelled.** Consumer credit has a statutory maximum in most
+markets. Every price here is below it, so it never binds. A provider whose best price would sit
+above the cap has a different problem, and this analysis doesn't describe it.
+
+**One market.** Every number comes from one set of band parameters.
+[Chapter 8](08-how-finely-to-cut-the-card.qmd) varies how many bands there are, but not the
+shape of the curves. Variation across markets isn't measured.
+
+## What this is a stylised version of
+
+Providers do optimise pricing grids against take-up and risk — there are vendors whose whole
+business is selling that machinery. What they don't do is run an online bandit on the live
+price.
+
+Standard practice is **champion/challenger**: the current grid runs on most of the traffic, a
+variant on a carved-out slice, and the two are compared once the slice has run long enough to
+say something [@thomas2002]. Elasticity is estimated offline from the result and the grid is
+re-optimised.
+
+Thompson sampling here is a stylised version of that, splitting traffic continuously instead of
+in slices. That's a choice about measurement, not realism: continuous allocation is what makes
+the effect of the prior visible at this sample size. Three things it skips, each a reason the
+industry works the other way:
+
+- **A model that sets prices has to be documented and validated.** "The posterior sampled high
+  that afternoon" is a hard sentence to put in model documentation.
+- **Exploring means knowingly quoting someone a worse price** — not because they're riskier, but
+  because the algorithm is unsure. That's a conduct question before it's a technical one.
+- **The outcome that matters is delayed**, as above.
+
+It also re-prices at every checkout. An automated checkout can, which is why the analysis is set
+at one; [chapter 9](09-when-the-market-moves.qmd) measures what batching costs instead.
+
+So this describes *what a provider would find if it priced this way*, not *how providers price*.
+
+## What it does settle
+
+Two things, both measured. The value of a shared prior depends on how finely the book is cut,
+and it falls away at both ends. And a change in demand and a change in funding cost have
+completely different consequences, for a reason that is mechanical rather than empirical.
+
+```{r}
+#| output: asis
+#| echo: false
+source_note("limitations.qmd")
+```

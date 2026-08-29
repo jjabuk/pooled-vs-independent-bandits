@@ -1,0 +1,188 @@
+---
+title: "How finely to cut the card"
+subtitle: "The same traffic split across more bands"
+---
+
+```{r}
+#| label: setup
+#| include: false
+source("R/_common.R")
+
+SWEEP_REPS <- 40L
+band_counts <- c(2L, 3L, 4L, 6L, 8L, 12L, 16L, 24L, 32L, 48L, 72L, 96L, 144L, 192L, 288L)
+
+sweep <- rbindlist(lapply(band_counts, function(G) {
+  m <- make_market(n_bands = G)
+  r <- run_many(m, learning_rules(), checkouts = CHECKOUTS, reps = SWEEP_REPS)
+  s <- paired_saving(r, "one bandit per band", "shared prior across bands")
+  f <- final_cost(r)
+  setkey(f, rule)
+  data.table(
+    bands = G, per_band = CHECKOUTS / G,
+    independent = f["one bandit per band"]$mean,
+    shared = f["shared prior across bands"]$mean,
+    share = s$share, se = s$se_share, measured = s$measured
+  )
+}))
+sweep[, `:=`(lo = share - 2 * se, hi = share + 2 * se)]
+peak <- sweep[which.max(share)]
+# Where borrowing measurably helps, where it measurably hurts, and where the
+# sign changes. All three are read off the sweep rather than asserted.
+helps <- sweep[share > 2 * se]
+hurts <- sweep[share < -2 * se]
+lo_help <- min(helps$bands); hi_help <- max(helps$bands)
+first_hurt <- min(hurts$bands)
+mkt_rates <- make_market()$n_rates
+```
+
+A **band** is one group of shoppers: one bandit, [one analyst](05-how-the-rule-works.qmd).
+A provider chooses how many to use, and the number grows faster than it seems. Six risk bands
+means one grid. Six bands times four merchant categories means twenty-four bands. Add three basket-size
+splits and you have seventy-two.
+
+The traffic doesn't grow with the grid. The same `r nk(CHECKOUTS)` checkouts are divided more
+ways, so each band has less of its own data.
+
+This chapter runs the same campaign on grids from `r min(band_counts)` to
+`r max(band_counts)` bands. For each one: **how much does the provider save by letting
+bands share what they've learned, instead of learning separately?**
+
+```{r}
+#| label: fig-u
+#| fig-cap: "Share of margin-lost that borrowing saves, by how finely the card is cut.
+#|   Ribbon: two standard errors of the paired difference."
+#| fig-height: 4.8
+lab <- data.table(
+  bands = c(4L, 8L, 32L, 192L),
+  text = c("4 bands\n(a small card)", "8 bands\n(risk bands only)",
+           "32 bands\n(bands x tenors)", "192 bands\n(x channel, x amount band)")
+)
+lab <- merge(lab, sweep[, .(bands, share)], by = "bands")
+
+ggplot(sweep, aes(bands, share)) +
+  annotate("rect", xmin = lo_help, xmax = hi_help, ymin = -Inf, ymax = Inf,
+           fill = pal$main, alpha = 0.07) +
+  annotate("rect", xmin = first_hurt, xmax = max(sweep$bands), ymin = -Inf, ymax = Inf,
+           fill = pal$accent, alpha = 0.07) +
+  annotate("text", x = sqrt(lo_help * hi_help), y = max(sweep$hi) + 0.020, size = 3.3,
+           fontface = "bold", colour = pal$main, label = "borrowing helps") +
+  annotate("text", x = sqrt(first_hurt * max(sweep$bands)), y = max(sweep$hi) + 0.020,
+           size = 3.3, fontface = "bold", colour = pal$accent, label = "borrowing hurts") +
+  geom_hline(yintercept = 0, colour = "grey40", linewidth = 0.5) +
+  geom_ribbon(aes(ymin = lo, ymax = hi), fill = pal$main, alpha = 0.18) +
+  geom_line(colour = pal$main, linewidth = 1) +
+  geom_point(colour = pal$main, size = 2.4) +
+  geom_text(data = lab, aes(label = text), vjust = 1.9, size = 3.1,
+            colour = "grey35", lineheight = 0.95) +
+  scale_x_continuous(trans = "log2", breaks = band_counts,
+                     sec.axis = sec_axis(~ CHECKOUTS / ., name = "Checkouts per band",
+                                         breaks = round(CHECKOUTS / band_counts))) +
+  scale_y_continuous(labels = label_percent(accuracy = 1),
+                     limits = c(min(sweep$lo) - 0.02, max(sweep$hi) + 0.035)) +
+  labs(
+    title = "Share of margin-lost that borrowing saves, by number of bands",
+    subtitle = sprintf("Paired difference over %d replications per grid, %s checkouts each",
+                       SWEEP_REPS, nk(CHECKOUTS)),
+    x = "Bands in the pricing grid (log scale)",
+    y = "Share of margin-lost saved by borrowing"
+  )
+```
+
+Borrowing measurably saves money for grids of `r lo_help` to `r hi_help` bands — from
+`r pc(max(helps$share))` at its best down to `r pc(min(helps$share))` at the far end.
+Then it keeps falling, past zero. From `r first_hurt` bands onwards it **costs** money,
+reaching `r pc(abs(sweep[bands == max(sweep$bands)]$share))` at `r max(sweep$bands)` bands.
+
+Where exactly the maximum sits isn't a finding: the highest point is
+`r pc(peak$share)` at `r peak$bands` bands, with standard error `r pc(peak$se)`,
+and neighbouring points are within two standard errors. What's measured is the range and the sign change at the end.
+
+```{r}
+#| label: tbl-sweep
+#| echo: false
+tab <- sweep[, .(
+  Bands = bands,
+  `Checkouts per band` = round(per_band),
+  `One bandit per band` = round(independent),
+  `Shared prior` = round(shared),
+  Saved = paste0(ifelse(measured, "", "("), pc(share, 1), ifelse(measured, "", ")")),
+  `SE` = pc(se, 1)
+)]
+knitr::kable(tab, caption = "Savings in parentheses are within two standard errors, so not measured. Money shown is margin over one campaign.")
+```
+
+```{r}
+#| label: fig-both
+#| fig-cap: "The same sweep shown as money instead of ratio: what each rule loses, and
+#|   the gap between them."
+#| fig-height: 4.4
+u <- melt(sweep[, .(bands, independent, shared)], id.vars = "bands",
+          variable.name = "rule", value.name = "cost")
+u[, rule := factor(fifelse(rule == "independent", "one bandit per band",
+                           "shared prior across bands"))]
+ggplot(u, aes(bands, cost, colour = rule)) +
+  geom_ribbon(data = dcast(u, bands ~ rule, value.var = "cost"),
+              inherit.aes = FALSE,
+              aes(x = bands, ymin = `shared prior across bands`,
+                  ymax = `one bandit per band`),
+              fill = pal$main, alpha = 0.13) +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 2) +
+  scale_colour_manual(values = rule_colours, name = NULL) +
+  scale_x_continuous(trans = "log2", breaks = band_counts) +
+  labs(
+    title = "Margin lost by each rule, by number of bands",
+    subtitle = "The shaded gap is what borrowing saves; the previous figure shows that gap as a share",
+    x = "Bands in the pricing grid (log scale)",
+    y = "Margin lost over the campaign (EUR)"
+  )
+```
+
+Both lines climb, which is the cost of the grid itself: more bands means more unknowns from the
+same amount of data. The hump in the figure above isn't about either line — it's
+about the shaded gap between them, which is widest in the middle.
+
+## The coarse end: nothing left to borrow
+
+At `r sweep[1]$bands` bands there's no saving at all, and the reason is mechanical: the prior
+needs **three** bands with data before it will estimate anything. With two bands it never runs,
+so the two rules are identical. At `r sweep[2]$bands` bands it runs but has almost nothing
+to work with, and each band already has `r n0(sweep[2]$per_band, 0)` checkouts of its own —
+enough to overwhelm the prior.
+
+## The fine end: borrowing starts to cost
+
+Past `r first_hurt` bands the saving isn't just small — it's negative:
+`r pc(sweep[bands == 96L]$share)` at 96 bands and `r pc(sweep[bands == 288L]$share)` at 288,
+where a band sees only `r n0(CHECKOUTS / 288, 0)` checkouts in the whole campaign. The standard
+errors here are a few tenths of a point, so the sign is measured.
+
+The guards now bite from the other side. A band needs five quotes at a price before it can contribute
+to the prior for that price. With `r mkt_rates` prices on the card, most bands never reach
+five quotes at more than two or three prices. The prior for each price ends up estimated from whichever
+handful of bands happened to get traffic there, and then every other band gets pulled toward it.
+
+**The shared prior isn't free information.** It's estimated from the same thin data as
+everything else. When that estimate is poor, borrowing spreads the error instead of the
+evidence.
+
+## What this means for a card
+
+This estimator helps between roughly `r n0(CHECKOUTS / hi_help, 0)` and
+`r n0(CHECKOUTS / lo_help, 0)` checkouts per band. Below that it's worse than not
+borrowing at all.
+
+The usual argument runs the other way. "We have many bands and little data, so we should pool"
+is only half the story. The other half is whether enough bands have enough data for the prior
+to be **estimated**. Past about `r hi_help` bands in this market, a provider using this
+estimator makes things worse — even though the true population prior would have
+helped more than ever.
+
+The practical takeaway isn't "don't pool on a fine grid". It's **"don't pool on a fine grid
+with this estimator"**. The fix is a better estimator, not no pooling.
+
+```{r}
+#| output: asis
+#| echo: false
+source_note("08-how-finely-to-cut-the-card.qmd")
+```

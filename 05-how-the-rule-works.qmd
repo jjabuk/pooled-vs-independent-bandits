@@ -1,0 +1,353 @@
+---
+title: "How the pricing rule works"
+subtitle: "One checkout from start to finish"
+---
+
+```{r}
+#| label: setup
+#| include: false
+source("R/_common.R")
+mkt <- make_market()
+G <- 9L
+unknowns <- mkt$n_bands * mkt$n_rates
+snaps <- run_trace(mkt, function(x) rule_thompson(x, pooled = FALSE),
+                   checkouts = CHECKOUTS, checkpoints = c(250L, CHECKOUTS), seed = 11L)
+ti <- snaps[[as.character(250L)]]
+K <- which.min(abs(mkt$rates - 0.24))
+viable <- which(mkt$contribution[G, ] > 0)
+visits <- run_trace(mkt, function(x) rule_thompson(x, pooled = FALSE),
+                    checkouts = CHECKOUTS, checkpoints = CHECKOUTS, seed = 7L)
+```
+
+## What there is to learn
+
+The provider can calculate the margin on every price for every band using numbers it already has.
+But it does not know the take-up. There is one take-up rate for every **(band, price) pair**:
+
+> Of the shoppers in band `r G` who are offered `r rate(mkt$rates[K])`, what share take the plan?
+
+That is one number. It is fixed and unknown. There are `r mkt$n_bands` bands times
+`r mkt$n_rates` prices, so **`r unknowns` numbers to learn**.
+
+For each one, the rule tracks a **Beta distribution** — this stores what it believes about that take-up rate.
+Beta(1, 1) means "no idea" (a flat line). Beta(30, 56) means "probably around 35%" (a narrow peak).
+The true rate is never seen directly — only the outcomes of individual checkouts.
+
+## What one bandit is
+
+A bandit here is **the pricing rule for one band**. When a checkout arrives in that band,
+the bandit picks which price to offer. Each bandit knows only about its own band's `r mkt$n_rates` prices.
+
+| In this book | In a provider |
+|---|---|
+| one bandit | one analyst, who owns one band and sees only that band's results |
+| one price for everybody | no analysts; one price is posted for everybody |
+| one bandit per band | `r mkt$n_bands` analysts who never speak to each other |
+| shared prior across bands | the same analysts, comparing notes every 50 checkouts |
+
+So `r mkt$n_bands` bandits is not `r mkt$n_bands` competing systems. It's one pricing system
+with `r mkt$n_bands` separate parts. The key question is: can those parts share information?
+
+::: {.callout-note collapse="true"}
+## The same idea in technical terms
+
+A checkout arrives with a band (from the scorecard). The rule picks a price. The band is **context**:
+it's observed but not chosen. The price is the **arm**: it's the thing being chosen.
+So this is a contextual bandit where the context is one of `r mkt$n_bands` bands.
+
+A contextual bandit over a discrete context space, with nothing shared between contexts, *is*
+one independent `r mkt$n_rates`-armed bandit per context. That is the rule called "one bandit
+per band" here, and the two descriptions are the same object.
+
+:::
+
+## One checkout, from start to finish
+
+A checkout arrives. The shopper is in band `r G` — that comes from the scorecard, before pricing
+starts. The rule now picks one of `r mkt$n_rates` prices.
+
+**Step 1: look up what is known.** Band `r G` has an expected loss of `r rate(mkt$loss[G])` and
+funding costs `r rate(mkt$funding_cost)`, so it breaks even at `r rate(mkt$breakeven[G])`. Margin
+follows for every price on the card. None of it is learned.
+
+**Step 2: draw one take-up rate per price**, from that price's Beta. This is the only random
+step and it is what makes the rule explore. Drawing from the posterior and acting on the draw is
+Thompson sampling [@thompson1933]; @russo2018tutorial is the standard modern treatment43qreatmentreatment and
+@chapelle2011 the empirical one empirical one. A price this band has rarely been offeredffere has a wide
+belief, so now and then it draws high and gets tried.
+
+**Step 3: multiply, and offer the winner.**
+
+```{r}
+#| label: tbl-oneapp
+#| echo: false
+set.seed(4)
+alpha <- ti$alpha[G, ] + ti$taken[G, ]
+beta <- ti$beta[G, ] + ti$passed[G, ]
+draw <- rbeta(mkt$n_rates, alpha, beta)
+pick <- which.max(draw * mkt$contribution[G, ])
+d <- data.table(
+  Price = rate(mkt$rates),
+  `Margin if taken` = eur2(mkt$contribution[G, ]),
+  Belief = sprintf("Beta(%.0f, %.0f)", alpha, beta),
+  `Drawn take-up` = sprintf("%.2f", draw),
+  `Drawn value` = eur2(draw * mkt$contribution[G, ])
+)
+d[, " " := fifelse(seq_len(.N) == pick, "<- offered", "")]
+knitr::kable(d[viable], align = "lrlrrl",
+             caption = sprintf("Band %d, one draw. Margin is known. Take-up is sampled from the rule's current belief. Prices below break-even are left out — they lose money, so they can't win.", G))
+```
+
+```{r}
+#| label: fig-onedraw
+#| fig-cap: "One point per price. Horizontal: true value. Vertical: what the rule drew this time."
+#| fig-height: 4.4
+dd <- data.table(
+  price = mkt$rates[viable],
+  drawn = (draw * mkt$contribution[G, ])[viable],
+  truth = mkt$value_before[G, viable]
+)
+dd[, role := fifelse(price == mkt$rates[pick], "offered on this checkout",
+              fifelse(price == mkt$rates[mkt$best_rate_before[G]], "the price that is actually best",
+                      "the rest of the card"))]
+lim <- range(c(dd$drawn, dd$truth))
+
+ggplot(dd, aes(truth, drawn)) +
+  geom_abline(slope = 1, intercept = 0, colour = "grey60", linetype = "22") +
+  geom_hline(yintercept = max(dd$drawn), colour = pal$accent,
+             linetype = "22", linewidth = 0.5) +
+  geom_point(aes(colour = role, size = role)) +
+  geom_text(data = dd[role != "the rest of the card"],
+            aes(label = rate(price)), hjust = -0.35, size = 3.2, colour = pal$ink) +
+  scale_colour_manual(values = c("offered on this checkout" = pal$accent,
+                                 "the price that is actually best" = pal$ink,
+                                 "the rest of the card" = pal$mid), name = NULL) +
+  scale_size_manual(values = c("offered on this checkout" = 4,
+                               "the price that is actually best" = 3.4,
+                               "the rest of the card" = 2), guide = "none") +
+  coord_cartesian(xlim = c(lim[1], lim[2] * 1.12), ylim = c(lim[1], lim[2] * 1.08)) +
+  labs(
+    title = "The rule offers whichever price it drew highest, not the one worth most",
+    subtitle = "Dashed diagonal: a draw that happened to match the truth. Dashed horizontal: the winning draw",
+    x = "What the price is really worth per checkout (EUR)",
+    y = "What the rule drew for it (EUR)"
+  )
+```
+
+Every point is a price. Its position across the chart is fixed — that's what the price is
+really worth. Its position up the chart is one random draw from the rule's current belief,
+and would be different on the next checkout.
+
+**The rule picks the highest point, not the rightmost one.** Here those are different prices:
+it quoted `r rate(mkt$rates[pick])` while `r rate(mkt$rates[mkt$best_rate_before[G]])` was actually better.
+
+Points far above the diagonal are prices the rule overestimates. They get tried because of that overestimation.
+This is not a bug — it's how exploration works. Prices that haven't been tested much have uncertain beliefs.
+Uncertain beliefs sometimes draw high values, and that's how they earn a test. Over time, as more data arrives,
+the points move toward the diagonal. Prices that turn out to be bad stop getting chosen.
+
+
+The rule offers `r rate(mkt$rates[pick])`. The shopper either takes the plan or doesn't. That outcome
+updates just one Beta distribution: the one for the offered price in band `r G`. The other
+`r unknowns - 1` beliefs stay the same.
+
+Then the next checkout arrives.
+
+## What the rule tries to maximize
+
+Margin is the profit **if the shopper takes the plan**. But most checkouts don't become plans.
+So the rule doesn't maximize margin directly. Instead, it maximizes:
+
+$$
+\text{value per checkout} = \underbrace{P(\text{takes it})}_{\text{unknown, sampled}} \times \underbrace{\text{margin}}_{\text{known}}
+$$
+
+Here is band `r G` with the truth filled in, which no rule ever sees:
+
+```{r}
+#| label: tbl-truth
+#| echo: false
+tv <- data.table(
+  Price = rate(mkt$rates),
+  `Margin if taken` = eur2(mkt$contribution[G, ]),
+  `True take-up` = sprintf("%.2f", mkt$q_before[G, ]),
+  `Value per checkout` = eur2(mkt$value_before[G, ])
+)
+tv[, " " := fifelse(seq_len(.N) == mkt$best_rate_before[G], "<- best", "")]
+knitr::kable(tv[viable], align = "lrrrl",
+             caption = sprintf("Band %d with true take-up rates. This is what the rule is trying to discover.", G))
+```
+
+```{r}
+#| label: fig-whypeak
+#| fig-cap: "One point per price. The best one is neither the most accepted nor the most
+#|   profitable per plan."
+#| fig-height: 4.4
+tri <- data.table(
+  price = mkt$rates[viable],
+  takeup = mkt$q_before[G, viable],
+  margin = mkt$contribution[G, viable],
+  value = mkt$value_before[G, viable]
+)
+best <- tri[which.max(value)]
+show <- tri[price %in% mkt$rates[viable][c(1, length(viable))] | price == best$price]
+
+ggplot(tri, aes(takeup, margin)) +
+  geom_path(colour = pal$light, linewidth = 1.1) +
+  geom_point(aes(size = value), colour = pal$main, alpha = 0.75) +
+  geom_point(data = best, size = 4.6, shape = 21, colour = pal$accent,
+             fill = NA, stroke = 1.3) +
+  geom_text(data = show, aes(label = rate(price)), hjust = -0.4, size = 3.2,
+            colour = pal$ink) +
+  scale_y_continuous(expand = expansion(mult = c(0.06, 0.12))) +
+  scale_x_continuous(labels = label_percent(accuracy = 1)) +
+  scale_size_continuous(range = c(1.5, 8), name = "value per checkout",
+                        labels = function(x) eur2(x)) +
+  labs(
+    title = sprintf("Band %d: cheap prices are accepted often but earn less, expensive prices earn more but are rarely accepted", G),
+    subtitle = sprintf("Ringed: %s, the best balance between take-up and margin",
+                       rate(best$price)),
+    x = "Take-up", y = "Margin if taken (EUR)"
+  )
+```
+
+Start at the bottom right: the cheapest price is accepted by
+`r pc(tri[1]$takeup, 0)` of shoppers and earns `r eur2(tri[1]$margin)` per plan. Moving up and
+left, fewer shoppers accept but margin increases. The bubbles (showing total value) grow, reach a peak, then shrink.
+
+The ringed point is not at the top (highest margin) or at the right (highest take-up).
+**It's where margin times take-up is biggest.** That sweet spot is different for every band.
+This is why one price for everybody leaves money on the table, and why the rule needs to search.
+
+
+The highest price earns `r eur2(mkt$contribution[G, mkt$n_rates])` per plan,
+but only `r pc(mkt$q_before[G, mkt$n_rates], 0)` of shoppers accept it.
+The best price for band `r G` is `r rate(mkt$rates[mkt$best_rate_before[G]])`,
+worth `r eur2(mkt$best_value_before[G])` per checkout.
+
+## What the beliefs look like, before and after
+
+At the start every belief is Beta(1, 1). After a campaign the rule knows a lot about the prices
+it kept quoting, and still almost nothing about the ones it dropped early.
+
+```{r}
+#| label: fig-beliefs
+#| fig-cap: "One band's beliefs about five prices, at the start and at the end of a campaign.
+#|   Dashed lines are the truth."
+#| fig-height: 4.2
+shown <- round(seq(3, mkt$n_rates - 2, length.out = 5))
+grid <- seq(0.001, 0.999, length.out = 400)
+snap_late <- snaps[[as.character(CHECKOUTS)]]
+late_label <- sprintf("after %s checkouts", nk(CHECKOUTS))
+
+bel <- rbindlist(lapply(shown, function(k) {
+  rbindlist(list(
+    data.table(price = rate(mkt$rates[k]), when = "start", x = grid, d = dbeta(grid, 1, 1)),
+    data.table(price = rate(mkt$rates[k]), when = late_label, x = grid,
+               d = dbeta(grid, 1 + snap_late$taken[G, k], 1 + snap_late$passed[G, k]))
+  ))
+}))
+bel[, price := factor(price, levels = rate(mkt$rates[shown]))]
+bel[, when := factor(when, levels = c("start", late_label))]
+truth <- data.table(price = factor(rate(mkt$rates[shown]), levels = rate(mkt$rates[shown])),
+                    q = mkt$q_before[G, shown])
+
+ggplot(bel, aes(x, d, colour = when, linewidth = when)) +
+  geom_vline(data = truth, aes(xintercept = q), colour = "grey40",
+             linetype = "22", linewidth = 0.5) +
+  geom_line() +
+  facet_wrap(~price, nrow = 1) +
+  scale_colour_manual(values = setNames(c(pal$mid, pal$main), c("start", late_label)),
+                      name = NULL) +
+  scale_linewidth_manual(values = c(1.8, 0.8), guide = "none") +
+  scale_x_continuous(breaks = c(0, 0.5, 1), labels = c("0", "50", "100")) +
+  theme(panel.spacing.x = unit(1.1, "lines")) +
+  labs(
+    title = sprintf("Band %d: beliefs at the start and at the end of a campaign", G),
+    subtitle = "Belief about the share of this band that would take the plan, at five prices",
+    x = "Take-up (%)", y = "Density"
+  )
+```
+
+The narrow curves are prices the rule kept using. The flat ones are prices it tried a few times
+and then abandoned. It never learns much about those. This is by design: the rule focuses its
+efforts on prices that might be good, not on proving that bad prices are bad.
+
+## What that looks like over a campaign
+
+```{r}
+#| label: fig-choices
+#| fig-cap: "Every price quoted to one band over a campaign. Each dot is one checkout."
+#| fig-height: 4.0
+lg <- run_log(mkt, function(x) rule_thompson(x, pooled = FALSE), CHECKOUTS, seed = 3L)
+one <- lg[band == G]
+one[, price := mkt$rates[k]]
+ggplot(one, aes(t, price)) +
+  geom_hline(yintercept = mkt$rates[mkt$best_rate_before[G]], colour = pal$accent,
+             linetype = "22", linewidth = 0.6) +
+  geom_point(aes(colour = took), size = 1.5, alpha = 0.7) +
+  scale_y_continuous(labels = label_percent(accuracy = 1)) +
+  scale_colour_manual(values = c(`TRUE` = pal$main, `FALSE` = pal$mid),
+                      labels = c(`TRUE` = "took the plan", `FALSE` = "did not"),
+                      name = NULL) +
+  labs(
+    title = sprintf("Band %d: the rule spreads out, then narrows", G),
+    subtitle = sprintf("Dashed line is the best price for this band, %s",
+                       rate(mkt$rates[mkt$best_rate_before[G]])),
+    x = "Checkout", y = "Price quoted"
+  )
+```
+
+At first, the quotes are scattered across the card. Later they cluster near the dashed line
+(the best price), but never collapse completely onto it. The rule keeps exploring to make sure
+nothing has changed.
+
+## Where the checkouts go
+
+There is one unknown for every (band, price) pair, so `r mkt$n_bands` bands times
+`r mkt$n_rates` prices is `r unknowns` of them. A campaign of `r nk(CHECKOUTS)` checkouts gives
+`r n0(CHECKOUTS / unknowns, 0)` observations each if they were spread evenly.
+
+They are not spread evenly. The rule rarely tests prices it believes are bad. Prices below
+a band's break-even are never tested at all, because they lose money.
+
+```{r}
+#| label: fig-visits
+#| fig-cap: "Where the checkouts went. Each tile is one (band, price) pair; the outline
+#|   marks that band's best price."
+#| fig-height: 4.4
+st <- visits[[as.character(CHECKOUTS)]]
+n <- st$taken + st$passed
+d <- CJ(band = seq_len(mkt$n_bands), k = seq_len(mkt$n_rates))
+d[, offers := as.vector(n[cbind(band, k)])]
+d[, best := k == mkt$best_rate_before[band]]
+
+ggplot(d, aes(factor(k), factor(band), fill = offers)) +
+  geom_tile(colour = "white", linewidth = 0.4) +
+  geom_tile(data = d[best == TRUE], fill = NA, colour = pal$accent, linewidth = 0.8) +
+  scale_fill_gradient(low = pal$light, high = pal$main, name = "quotes") +
+  scale_x_discrete(labels = ifelse(seq_len(mkt$n_rates) %% 2 == 1, rate(mkt$rates), "")) +
+  labs(
+    title = "Quotes per (band, price) pair after one campaign",
+    subtitle = "One campaign, no sharing between bands",
+    x = "Price offered", y = "Band",
+    caption = "Red outline: the price that earns most in that band, which the rule is never told."
+  )
+```
+
+The quotes concentrate along a diagonal. Weak bands get priced high (they need the margin).
+Strong bands get priced low (or shoppers walk away). The rule discovers this pattern on its own.
+The next chapters ask: what did that learning cost?
+
+## What is left to decide
+
+That is the whole rule. It quotes, it records, and the next checkout arrives.
+
+One question remains: where does a band's beliefs start on its first checkout?
+[Chapter 6](06-the-shared-prior.qmd) answers this, and the rest of the book shows what it's worth.
+
+```{r}
+#| output: asis
+#| echo: false
+source_note("05-how-the-rule-works.qmd")
+```

@@ -1,0 +1,152 @@
+---
+title: "The card and the bands"
+subtitle: "Twenty-one prices, twelve bands, and how the bands differ"
+---
+
+```{r}
+#| label: setup
+#| include: false
+source("R/_common.R")
+mkt <- make_market()
+```
+
+## The card
+
+The **rate card** is the list of prices the provider can offer. This one has
+`r mkt$n_rates` prices: every whole percentage point from `r rate(min(mkt$rates))` to
+`r rate(max(mkt$rates))`.
+
+"A price on the card" means one of those `r mkt$n_rates` numbers. When a checkout arrives, the
+rule picks one and shows it to the shopper. Nothing in between can be offered — there's
+no `r rate(mkt$rates[6] + 0.005)` on this card, only `r rate(mkt$rates[6])` and
+`r rate(mkt$rates[7])`.
+
+Why a card instead of any continuous price? Because this is how real pricing engines work.
+Each price is a decision someone configured. This maps directly to how bandits work: each price is an "arm".
+
+How finely to cut the card is a design choice with trade-offs. `r mkt$n_rates` prices times
+`r mkt$n_bands` bands means `r mkt$n_bands * mkt$n_rates` separate take-up rates to learn from
+the same traffic. [Chapter 8](08-how-finely-to-cut-the-card.qmd) explores the other side:
+how many bands to use.
+
+## The bands
+
+A price is quoted to a **band**, not to a person. Here, a band is the risk band from the
+scorecard. In a real provider, it's that band crossed with merchant category and basket
+size — which is how six bands become sixty.
+
+These are two different types of things, and the analysis keeps them separate:
+
+| | What it is | How many |
+|---|---|---|
+| **price** | one entry on the card, the thing the rule chooses | `r mkt$n_rates` |
+| **band** | which group the shopper belongs to, given before pricing starts | `r mkt$n_bands` |
+| **(band, price) pair** | one unknown take-up rate, one Beta distribution | `r mkt$n_bands * mkt$n_rates` |
+
+### Does everyone in a band see the same price?
+
+**In a deployed system, yes. In this analysis, no — and the difference matters.**
+
+A provider that fixes its pricing grid for a month offers every shopper in a band the same price
+during that month. That's the standard approach, and what "posting a rate card" means.
+
+The rule here makes a new decision at every checkout, and it decides by *sampling*. Two shoppers in the
+same band, arriving a minute apart, might get different prices — not because they're different,
+but because the rule is still uncertain and buying information. This exploration is how bandits learn.
+
+This is also the least realistic part of the design. Real pricing systems don't do this,
+and offering different prices to identical shoppers raises fairness concerns before technical ones.
+[Chapter 9](09-when-the-market-moves.qmd) measures the cost of stopping this: hold the decision
+fixed for a batch of checkouts, quote everyone in a band the same price until the batch closes,
+and see what's lost.
+
+### What separates one band from the next
+
+Two things, both mechanical.
+
+```{r}
+#| label: fig-bands
+#| fig-cap: "What separates bands: the cost to lend and how price-sensitive
+#|   shoppers are."
+#| fig-height: 3.6
+g <- data.table(
+  band = seq_len(mkt$n_bands),
+  `expected loss` = mkt$loss,
+  `break-even price` = mkt$breakeven,
+  `price sensitivity` = mkt$sensitivity / 100
+)
+m <- melt(g, id.vars = "band")
+ggplot(m, aes(band, value)) +
+  geom_line(colour = pal$main, linewidth = 0.8) +
+  geom_point(colour = pal$main, size = 1.8) +
+  facet_wrap(~variable, scales = "free_y") +
+  scale_x_continuous(breaks = seq(2, mkt$n_bands, by = 2)) +
+  scale_y_continuous(labels = label_percent(accuracy = 1)) +
+  labs(
+    title = "Expected loss, break-even price, and price sensitivity by band",
+    subtitle = "Band 1 has the best credit; band 12 the worst",
+    x = "Band", y = NULL,
+    caption = "Price sensitivity: slope of the take-up curve, rescaled to fit."
+  )
+```
+
+**Expected loss rises across bands**, so break-even rises with it. Band `r mkt$n_bands` needs
+`r rate(mkt$breakeven[mkt$n_bands])` before earning any profit; band 1 needs only
+`r rate(mkt$breakeven[1])`.
+
+**Price sensitivity falls across bands**. Shoppers with the best credit have other options — cards
+they could use instead. The weakest band has fewer alternatives and is less price-sensitive.
+
+These two forces pull in opposite directions. That's why the best price is different for every band,
+not just higher for riskier ones. Put them together and the whole problem appears in one picture:
+
+```{r}
+#| label: fig-map
+#| fig-cap: "Value per checkout for every band and price. Only profitable prices are shown.
+#|   The ring marks the best price in each band."
+#| fig-height: 4.6
+grid <- CJ(band = seq_len(mkt$n_bands), k = seq_len(mkt$n_rates))
+grid[, value := mkt$value_before[cbind(band, k)]]
+grid[, price := mkt$rates[k]]
+best <- grid[, .SD[which.max(value)], by = band]
+
+ggplot(grid[value > 0], aes(price, band)) +
+  geom_point(aes(size = value), colour = pal$main, alpha = 0.55) +
+  geom_point(data = best, shape = 21, size = 5, colour = pal$accent,
+             fill = NA, stroke = 1.1) +
+  scale_x_continuous(labels = label_percent(accuracy = 1)) +
+  scale_y_continuous(breaks = seq(1, mkt$n_bands, by = 1)) +
+  scale_size_continuous(range = c(0.6, 7), name = "value per checkout",
+                        labels = function(x) eur(x)) +
+  labs(
+    title = "Where the value is on the grid",
+    subtitle = "Missing bubbles: prices below that band's break-even that would lose money",
+    x = "Price on the card", y = "Band"
+  )
+```
+
+The empty space on the left is prices that lose money for that band. It grows as bands get
+weaker, because break-even rises. The ring drifts right for the same reason.
+
+### What "the best price in a band" means
+
+For a band, each price on the card earns **take-up × margin** per checkout: how many
+shoppers accept, times what the provider makes on each one who does. These two move in opposite
+directions along the card, so their product peaks somewhere in the middle. That peak is
+the best price.
+
+It's not the price with the highest margin — too many shoppers refuse that one.
+It's not the price most shoppers accept — that one earns too little. And it's not best for
+the shopper, who would prefer the lowest price on the card.
+
+It's a property of the **market**, not of any rule. It's what a provider would offer if it
+already knew every take-up rate. The whole question is: how quickly, and at what cost, can a rule find it?
+
+This picture shows what the provider wants. But it doesn't have it yet: take-up is the one thing it
+must learn.
+
+```{r}
+#| output: asis
+#| echo: false
+source_note("03-the-rate-card.qmd")
+```

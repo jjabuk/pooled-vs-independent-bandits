@@ -1,0 +1,92 @@
+---
+title: "One campaign tells you nothing"
+subtitle: "Why every result here uses many campaigns"
+---
+
+```{r}
+#| label: setup
+#| include: false
+source("R/_common.R")
+mkt <- make_market()
+runs <- run_many(mkt, learning_rules(), checkouts = CHECKOUTS, reps = REPS)
+fin <- final_cost(runs)
+setkey(fin, rule)
+sav <- paired_saving(runs, "one bandit per band", "shared prior across bands")
+w <- dcast(runs[t == CHECKOUTS], rep ~ rule, value.var = "foregone")
+setnames(w, c("rep", "ind", "sha"))
+share_wrong <- mean(w$sha > w$ind)
+cor_rules <- cor(w$ind, w$sha)
+rng <- range(w$ind)
+unpaired <- sqrt((fin["one bandit per band"]$sd^2 + fin["shared prior across bands"]$sd^2) / REPS)
+avail <- CHECKOUTS * mean(mkt$best_value_before)
+```
+
+Every outcome in a campaign is random. Run the same rule twice on the same book and it ends in
+two different places, and the gap between them is not small.
+
+```{r}
+#| label: fig-single
+#| fig-cap: "Five campaigns per rule. Same market, same rule, different random seeds."
+#| fig-height: 4.2
+few <- runs[rep <= 5 & t %% 10 == 0]
+ggplot(few, aes(t, foregone, colour = rule, group = interaction(rule, rep))) +
+  geom_line(linewidth = 0.6, alpha = 0.85) +
+  scale_colour_manual(values = rule_colours, name = NULL) +
+  labs(
+    title = "Five campaigns per rule, drawn one by one",
+    subtitle = "Same market and same rule; only the random seed differs",
+    x = "Checkouts", y = "Margin lost (EUR, cumulative)"
+  )
+```
+
+The lines cross. On `r pc(share_wrong, 0)` of runs the shared prior ends up behind the
+independent rule, even though it is ahead by `r pc(sav$share, 1)` on average. The independent
+rule alone ends anywhere between `r pc(rng[1] / avail, 1)` and `r pc(rng[2] / avail, 1)` of the
+margin available — a spread several times wider than the difference this book is about.
+
+So one campaign is not evidence. Most bandit tutorials show exactly one.
+
+```{r}
+#| label: fig-spread
+#| fig-cap: "Where each campaign ended. One dot per campaign; the line is the average."
+#| fig-height: 3.4
+ends <- runs[t == CHECKOUTS, .(rule, rep, share = foregone / avail)]
+means <- ends[, .(m = mean(share)), by = rule]
+ggplot(ends, aes(share, rule, colour = rule)) +
+  geom_point(size = 2.4, alpha = 0.55,
+             position = position_jitter(height = 0.12, width = 0)) +
+  geom_point(data = means, aes(m, rule), shape = 124, size = 9, stroke = 1.4) +
+  scale_x_continuous(labels = label_percent(accuracy = 1)) +
+  scale_colour_manual(values = rule_colours, guide = "none") +
+  labs(
+    title = "The two rules overlap heavily across campaigns",
+    subtitle = sprintf("%d campaigns per rule; the vertical bar is the average", REPS),
+    x = "Share of available margin lost", y = NULL
+  )
+```
+
+## How the comparison is made
+
+Both rules see the same shoppers, in the same order, with the same luck: the arrival
+sequence and the coin flip behind each take-up decision are drawn once, before the campaign
+starts, so a rule's own sampling cannot shift them. The two can then be compared inside each
+campaign — subtract one final figure from the other, then average those differences.
+
+That pairing is worth having but it is not magic. The two rules quote different prices, so they
+diverge whatever they share; the correlation between them here is
+`r n0(cor_rules, 2)`, and the paired standard error is `r n0(unpaired / sav$se, 2)` times
+smaller than the unpaired one. Most of the precision in this analysis comes from running many
+campaigns, not from pairing them.
+
+Margin lost is what the bandit literature calls regret, measured against the best price
+rather than against a fitted baseline [@lai1985; @bubeck2012].
+
+**The rule for the rest of this analysis:** every number comes from at least `r REPS` campaigns,
+and every difference is reported with the standard error of that difference. A difference smaller
+than two of them is reported as not measured, not as a small win.
+
+```{r}
+#| output: asis
+#| echo: false
+source_note("method-note.qmd")
+```

@@ -1,0 +1,142 @@
+---
+title: "What borrowing buys"
+subtitle: "The two rules compared over a full campaign"
+---
+
+```{r}
+#| label: setup
+#| include: false
+source("R/_common.R")
+mkt <- make_market()
+runs <- run_many(mkt, learning_rules(), checkouts = CHECKOUTS, reps = REPS)
+sav <- paired_saving(runs, "one bandit per band", "shared prior across bands")
+avail <- CHECKOUTS * mean(mkt$best_value_before)
+```
+
+```{r}
+#| label: fig-compare
+#| fig-cap: "Margin lost over the campaign: independent vs. shared."
+#| fig-height: 4.4
+s <- summarise_runs(runs)
+ggplot(s, aes(t, mean, colour = rule, fill = rule)) +
+  geom_ribbon(aes(ymin = lo, ymax = hi), alpha = 0.18, colour = NA) +
+  geom_line(linewidth = 0.9) +
+  scale_colour_manual(values = rule_colours, name = NULL) +
+  scale_fill_manual(values = rule_colours, guide = "none") +
+  labs(
+    title = "Margin lost over the campaign, both rules",
+    subtitle = sprintf("%d bands, %s checkouts, %d replications",
+                       mkt$n_bands, nk(CHECKOUTS), REPS),
+    x = "Checkouts", y = "Margin lost (EUR, cumulative)"
+  )
+```
+
+The campaign had `r eur(avail)` of margin available. Of that:
+
+| Rule | Margin lost | Share of what was available |
+|---|---:|---:|
+| One bandit per band | `r eur(sav$baseline)` | `r pc(sav$baseline / avail, 1)` |
+| Shared prior across bands | `r eur(sav$baseline - sav$saved)` | `r pc((sav$baseline - sav$saved) / avail, 1)` |
+
+So borrowing closes `r n0(100 * sav$saved / avail, 1)` percentage points of the gap. Put differently,
+it removes `r pc(sav$share, 1)` of what the independent rule was losing.
+
+The difference is measured. Its standard error is `r pc(sav$se_share, 1)` on that
+`r pc(sav$share, 1)`, putting it `r n0(abs(sav$saved) / sav$se, 1)` standard errors from zero.
+
+The shaded ranges overlap throughout the campaign. A single A/B test between the
+two rules wouldn't detect this difference.
+
+```{r}
+#| label: fig-paired
+#| fig-cap: "The difference between the two rules, campaign by campaign. Above zero: the
+#|   shared prior did better."
+#| fig-height: 3.6
+w <- dcast(runs[t == CHECKOUTS], rep ~ rule, value.var = "foregone")
+setnames(w, c("rep", "ind", "sha"))
+w[, diff := ind - sha]
+ggplot(w, aes(reorder(factor(rep), diff), diff)) +
+  geom_hline(yintercept = 0, colour = "grey45", linewidth = 0.5) +
+  geom_segment(aes(xend = factor(rep), yend = 0),
+               colour = pal$light, linewidth = 1.1) +
+  geom_point(aes(colour = diff > 0), size = 2.4) +
+  geom_hline(yintercept = mean(w$diff), colour = pal$accent, linewidth = 0.7) +
+  scale_colour_manual(values = c(`TRUE` = pal$main, `FALSE` = pal$mid), guide = "none") +
+  labs(
+    title = sprintf("Borrowing wins in %s of campaigns, not all",
+                    pc(mean(w$diff > 0), 0)),
+    subtitle = "Red line: average difference. Each campaign compared with itself",
+    x = "Campaign, sorted", y = "Margin saved by borrowing (EUR)"
+  ) +
+  theme(axis.text.x = element_blank())
+```
+
+## Something worth four times more
+
+Before deciding a shared prior is the answer to thin data, consider what else
+is available. The rules so far hold `r mkt$n_rates` independent beliefs per band and learn each
+price as if the others said nothing about it. But take-up falls as price rises — in
+every band, always. None of them know this.
+
+A rule that knows this fits a two-parameter demand curve per band and samples from the
+uncertainty in its coefficients. That's `r 2 * mkt$n_bands` unknowns instead of
+`r mkt$n_bands * mkt$n_rates`.
+
+```{r}
+#| label: fig-structure
+#| fig-cap: "The two learning rules vs. one that uses the structure of demand."
+#| fig-height: 4.4
+sruns <- run_many(mkt, structure_rules(), checkouts = CHECKOUTS, reps = REPS)
+ss <- summarise_runs(sruns)
+sf <- final_cost(sruns); setkey(sf, rule)
+gain_pool <- paired_saving(sruns, "one bandit per band", "shared prior across bands")$share
+gain_curve <- paired_saving(sruns, "one bandit per band", "one demand curve per band")$share
+
+ggplot(ss, aes(t, mean, colour = rule, fill = rule)) +
+  geom_ribbon(aes(ymin = lo, ymax = hi), alpha = 0.15, colour = NA) +
+  geom_line(linewidth = 0.9) +
+  scale_colour_manual(values = rule_colours, name = NULL) +
+  scale_fill_manual(values = rule_colours, guide = "none") +
+  labs(
+    title = "Using the structure of demand beats sharing a prior by a wide margin",
+    subtitle = sprintf("%d bands, %s checkouts, %d campaigns", mkt$n_bands, nk(CHECKOUTS), REPS),
+    x = "Checkouts", y = "Margin lost (EUR, cumulative)"
+  )
+```
+
+Sharing a prior removes `r pc(gain_pool, 1)` of what the independent rule loses. Fitting a
+demand curve removes **`r pc(gain_curve, 1)`** — about four times as much. It needs no
+sharing between bands at all.
+
+**So don't reach for a shared prior first.** Use the structure you already
+know about demand. That comes first, by a large margin. Worth stating plainly, because the
+rest of this analysis focuses on the second-best option.
+
+### Why that number is too optimistic
+
+The market in `R/market.R` generates take-up from a logistic curve. The rule above fits a
+logistic curve. It's estimating the exact model that generated the data — a situation no
+real system is ever in.
+
+So `r pc(gain_curve, 1)` is an upper bound, reachable only with perfect model specification. How
+much survives misspecification isn't measured here — it can't be in a simulator whose
+demand shape matches what the model assumes. Testing this properly needs a market with
+non-logistic demand, which is more work than this pilot covers.
+
+What the comparison does establish is the ordering, and that's clear: structure
+first, borrowing second.
+
+## Is it worth the complexity
+
+That's a question about portfolio size, not statistics. A provider handling a
+million checkouts a year at this margin would keep
+`r eur(sav$saved * 1e6 / CHECKOUTS)` annually that the independent rule loses.
+
+The rest of the book explores when that number is larger, when it's smaller, and when it disappears
+completely.
+
+```{r}
+#| output: asis
+#| echo: false
+source_note("07-what-borrowing-buys.qmd")
+```

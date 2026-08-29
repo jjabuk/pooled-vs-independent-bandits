@@ -1,0 +1,57 @@
+project:
+  type: book
+  # GitHub Pages serves this folder directly from the branch — no Actions, no
+  # build step. Whatever is committed here is what the site shows.
+  output-dir: docs
+  # `quarto render` wipes the output directory, so anything that has to survive
+  # in docs/ must be declared here.
+  resources:
+    - .nojekyll
+
+execute:
+  freeze: auto
+  echo: false
+  warning: false
+  message: false
+
+bibliography: references.bib
+
+book:
+  title: "How much is it worth to price a band with what the other bands know?"
+  subtitle: "A rate-card bandit with a shared prior, against one bandit per band"
+  description: >
+    A buy-now-pay-later provider prices instalment plans per risk band and has to learn who
+    takes them. Letting a band start from what the other bands already learned saves money
+    over a range of grid sizes, costs money outside it, and does not survive a market that
+    moves.
+  search: false
+  page-navigation: true
+  chapters:
+    - index.qmd
+    - 01-the-words.qmd
+    - 02-the-checkout.qmd
+    - 03-the-rate-card.qmd
+    - 04-what-a-plan-earns.qmd
+    - 05-how-the-rule-works.qmd
+    - 06-the-shared-prior.qmd
+    - 07-what-borrowing-buys.qmd
+    - 08-how-finely-to-cut-the-card.qmd
+    - 09-when-the-market-moves.qmd
+    - 10-what-came-out-of-it.qmd
+  appendices:
+    - limitations.qmd
+    - method-note.qmd
+    - references-list.qmd
+
+# The default graphics device drops UTF-8 punctuation. ragg renders it correctly.
+knitr:
+  opts_chunk:
+    dev: "ragg_png"
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 2
+    fig-width: 8.5
+    fig-height: 4.4

@@ -1,0 +1,146 @@
+---
+title: "What a plan earns"
+subtitle: "How margin changes with the price"
+---
+
+```{r}
+#| label: setup
+#| include: false
+source("R/_common.R")
+mkt <- make_market()
+k1 <- single_best_rate(mkt)
+loss_unit <- mean(mkt$best_value_before - mkt$value_before[, k1])
+loss_share <- loss_unit / mean(mkt$best_value_before)
+naive_pick <- max.col(mkt$value_naive, ties.method = "first")
+naive_cost <- mean(mkt$best_value_before - mkt$value_before[cbind(seq_len(mkt$n_bands), naive_pick)])
+moved <- sum(naive_pick != mkt$best_rate_before)
+```
+
+## The margin
+
+On a plan that is accepted:
+
+$$
+\text{contribution} = \text{price} - \text{funding} - \text{expected loss}
+$$
+
+All as a share of the basket. Funding and servicing costs are `r rate(mkt$funding_cost)`.
+Multiply this margin by the probability the shopper accepts, and you get the expected contribution
+per checkout. This is what every rule in this book tries to maximize.
+
+```{r}
+#| label: fig-tradeoff
+#| fig-cap: "Every band and price on the card. The core trade-off: margin rises
+#|   to the right, take-up falls."
+#| fig-height: 4.4
+tr <- CJ(band = seq_len(mkt$n_bands), k = seq_len(mkt$n_rates))
+tr[, `:=`(margin = mkt$contribution[cbind(band, k)],
+          takeup = mkt$q_before[cbind(band, k)],
+          value = mkt$value_before[cbind(band, k)])]
+bst <- tr[, .SD[which.max(value)], by = band]
+
+ggplot(tr[margin > 0], aes(margin, takeup)) +
+  geom_point(aes(colour = band), size = 1.6, alpha = 0.75) +
+  geom_point(data = bst, shape = 21, size = 3.4, colour = pal$accent,
+             fill = NA, stroke = 1.1) +
+  geom_line(data = bst, colour = pal$accent, linewidth = 0.5, alpha = 0.6) +
+  scale_y_continuous(labels = label_percent(accuracy = 1)) +
+  scale_colour_gradient(low = pal$main, high = pal$ink, name = "band") +
+  labs(
+    title = "Margin per plan vs. the share of shoppers who accept",
+    subtitle = "Circled points: the best price in each band. A point's value is margin times take-up",
+    x = "Margin per plan written (EUR)", y = "Take-up"
+  )
+```
+
+The circled points are not at the top (highest margin) or at the right (highest take-up).
+**They sit where margin times take-up is biggest**, and that's a different place for every band.
+
+## The part that makes this lending
+
+Raising the price doesn't just reduce volume. It changes who accepts.
+
+The shoppers who leave first are those who have better rates elsewhere — the ones with better credit.
+The ones who stay have nowhere else to go. So expected loss is not fixed for a band.
+It depends on *the price being offered*.
+
+This is adverse selection [@akerlof1970]. In credit, this drives credit rationing:
+above a certain price, lenders stop lending entirely. The price high enough to compensate for the risk
+attracts only the riskiest borrowers [@stiglitz1981].
+
+$$
+\text{loss}_b(r) = \text{loss}_b \cdot \bigl(1 + \kappa \cdot \hat{r}^2 \bigr),
+\qquad \hat{r} = \frac{r - r_{\text{lo}}}{r_{\text{hi}} - r_{\text{lo}}}
+$$
+
+with $\kappa$ = `r n0(mkt$selection, 1)`. The square means: the pool quality drops slowly
+while your price is still competitive, then drops faster once other lenders offer better rates.
+
+```{r}
+#| label: fig-selection
+#| fig-cap: "Same band, priced two ways. Ignoring selection makes high prices look
+#|   better than they are."
+#| fig-height: 4.0
+bb <- if (moved > 0) which(naive_pick != mkt$best_rate_before)[1] else 8L
+cmp <- rbindlist(list(
+  data.table(price = mkt$rates, value = mkt$value_naive[bb, ],
+             view = "if the pool did not change"),
+  data.table(price = mkt$rates, value = mkt$value_before[bb, ],
+             view = "with adverse selection")
+))
+pk <- cmp[, .SD[which.max(value)], by = view]
+ggplot(cmp, aes(price, value, colour = view)) +
+  geom_hline(yintercept = 0, colour = "grey45", linewidth = 0.5) +
+  geom_line(linewidth = 0.9) +
+  geom_point(data = pk, size = 3) +
+  scale_x_continuous(labels = label_percent(accuracy = 1)) +
+  scale_colour_manual(values = c("if the pool did not change" = pal$mid,
+                                 "with adverse selection" = pal$main), name = NULL) +
+  labs(
+    title = sprintf("Band %d: value per checkout, with and without adverse selection", bb),
+    subtitle = sprintf("Expected loss on this band: %s at the lowest price, %s at the highest",
+                       rate(mkt$loss_realised[bb, 1]), rate(mkt$loss_realised[bb, mkt$n_rates])),
+    x = "Price offered", y = "Value per checkout (EUR)"
+  )
+```
+
+Above a certain point, raising the price makes the pool worse faster than it increases margin.
+**You cannot price your way out of risk.** A provider that ignored this would misprice `r moved` of `r mkt$n_bands`
+bands and lose `r eur2(naive_cost)` per checkout. That's a small number in this market because
+shopper demand is price-sensitive, not because the selection effect is weak.
+
+## What one price costs
+
+A provider with no risk-based pricing offers the same price to everyone. The best single price here
+is `r rate(mkt$rates[k1])`.
+
+```{r}
+#| label: fig-oneprice
+#| fig-cap: "Margin lost per checkout by offering one price to every band."
+#| fig-height: 3.6
+gap <- data.table(
+  band = factor(seq_len(mkt$n_bands)),
+  loss = mkt$best_value_before - mkt$value_before[, k1]
+)
+ggplot(gap, aes(reorder(band, loss), loss)) +
+  geom_col(fill = pal$mid, width = 0.72) +
+  coord_flip() +
+  labs(
+    title = sprintf("Margin lost when offering %s to every band", rate(mkt$rates[k1])),
+    subtitle = sprintf("Average: %s per checkout (%s of total available margin)",
+                       eur2(loss_unit), pc(loss_share, 0)),
+    x = "Band", y = "Margin lost per checkout (EUR)"
+  )
+```
+
+`r eur2(loss_unit)` per checkout — that's `r pc(loss_share, 0)` of the available margin.
+Over a campaign of `r nk(CHECKOUTS)` checkouts, this totals
+`r eur(loss_unit * CHECKOUTS)`.
+
+The question is: how much of this can a pricing rule capture before the campaign ends, and how much does it spend learning?
+
+```{r}
+#| output: asis
+#| echo: false
+source_note("04-what-a-plan-earns.qmd")
+```

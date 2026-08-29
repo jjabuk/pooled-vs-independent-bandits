@@ -1,0 +1,114 @@
+---
+title: "What is going on here"
+subtitle: "The setting, and the vocabulary"
+---
+
+```{r}
+#| label: setup
+#| include: false
+source("R/_common.R")
+mkt <- make_market()
+unknowns <- mkt$n_bands * mkt$n_rates
+```
+
+A shopper reaches an online checkout and is offered the option to pay over twelve months. The
+provider picks a price. The shopper takes the plan or pays another way.
+
+The provider doesn't pick that price freely. It picks one price from its own rate card, and
+which prices are worth picking depends on which band the shopper falls into. It knows what
+lending to that band costs. It doesn't know who will say yes, and the only way to find out is to
+quote and watch.
+
+That's the whole setting. Everything after this is about one question:
+
+> A band with no history has to learn its own price from scratch. Should it start from what the
+> other bands have already learned instead?
+
+## What each word means
+
+| Term | Here | In a provider |
+|---|---|---|
+| **Checkout** | one shopper who has to be quoted a price | a checkout session with an instalment option |
+| **Band** | which group the shopper belongs to; one bandit owns one band | the risk band, in practice crossed with merchant category and basket size |
+| **Rate card** | the `r mkt$n_rates` prices that may be quoted; nothing between them can be | the price table the pricing engine is configured with |
+| **Take-up** | the share of a band that says yes at a given price | the take-up or conversion rate on the instalment option |
+| **Contribution** | price minus funding minus expected loss, on the basket | margin on a plan that is written |
+| **Best price** | the price on the card that earns most per checkout in that band: take-up times margin, at its peak | what a provider would quote if it already knew every take-up rate |
+| **Margin lost** | the value of the best price for that band, minus the value of the price actually quoted | money that was there and wasn't taken |
+| **Pricing rule** | how the next price is chosen | the pricing policy |
+| **Portfolio** | all the plans the provider has written | the book |
+
+## Money
+
+All money here is **per checkout, in euro**, on a basket of `r eur(mkt$basket)` paid over twelve
+months.
+
+## How long a campaign is
+
+A campaign here is `r nk(CHECKOUTS)` checkouts. Whether that's an afternoon or a quarter depends
+on which part of the grid you're looking at, and that's the point.
+
+A large provider sees `r nk(CHECKOUTS)` checkouts in minutes across its whole estate. But prices
+aren't learned across the estate. They're learned **per band**, and a band is a risk grade inside
+a merchant category inside a basket-size split. A newly onboarded merchant, a new category, or a
+grid that's just been re-cut gives its thinnest bands tens of checkouts a day, not thousands. On
+the grid used here, `r nk(CHECKOUTS)` checkouts means `r n0(CHECKOUTS / mkt$n_bands, 0)` per
+band — a week or two of one mid-sized merchant.
+
+That's the situation this analysis is about. A provider whose every band already has years of
+history has no cold start, and no question to answer.
+
+
+## What is known and what is not
+
+The whole problem comes from this split:
+
+| Known before the campaign starts | Learned from checkouts |
+|---|---|
+| the rate card | the take-up of every (band, price) pair |
+| each band's expected loss | |
+| the cost of funds | |
+| how loss rises with the price | |
+
+There are `r mkt$n_bands` bands and `r mkt$n_rates` prices, so there are **`r unknowns`
+take-up rates to learn** and nothing else.
+
+**This is demand learning, not risk learning.** The scorecard is an input. What the rule
+discovers is who says yes at what price, and the price it picks is the one that earns most once
+the given risk is paid for.
+
+```{r}
+#| label: fig-grid
+#| fig-cap: "The pricing grid. One square is one take-up rate to learn; one band is one bandit."
+#| fig-height: 4.0
+g <- CJ(band = seq_len(mkt$n_bands), k = seq_len(mkt$n_rates))
+g[, part := "one of the take-up rates to learn"]
+
+g[band == 7L, part := "one band: what a single bandit owns"]
+g[band == 7L & k == 12L, part := "one square: one take-up rate, one Beta"]
+
+g[, part := factor(part, levels = c("one of the take-up rates to learn",
+                                    "one band: what a single bandit owns",
+                                    "one square: one take-up rate, one Beta"))]
+
+ggplot(g, aes(k, band, fill = part)) +
+  geom_tile(colour = "white", linewidth = 0.6) +
+  scale_fill_manual(values = c(
+    "one of the take-up rates to learn" = pal$light,
+    "one band: what a single bandit owns" = pal$mid,
+    "one square: one take-up rate, one Beta" = pal$accent), name = NULL) +
+  scale_x_continuous(breaks = seq(1, mkt$n_rates, by = 2),
+                     labels = rate(mkt$rates[seq(1, mkt$n_rates, by = 2)])) +
+  scale_y_continuous(breaks = seq(1, mkt$n_bands, by = 1)) +
+  guides(fill = guide_legend(nrow = 3)) +
+  labs(
+    title = sprintf("%d bands x %d prices = %d unknowns", mkt$n_bands, mkt$n_rates, unknowns),
+    x = "Price on the card", y = "Band"
+  )
+```
+
+```{r}
+#| output: asis
+#| echo: false
+source_note("01-the-words.qmd", full = TRUE)
+```

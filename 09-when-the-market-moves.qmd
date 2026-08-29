@@ -1,0 +1,181 @@
+---
+title: "When the market moves"
+subtitle: "Two kinds of change, and how often the price may move"
+---
+
+```{r}
+#| label: setup
+#| include: false
+source("R/_common.R")
+SHOCK_AT <- 1500L
+mkt_d <- make_market(shock_at = SHOCK_AT, shock_type = "demand", shock_size = 1.0)
+mkt_f <- make_market(shock_at = SHOCK_AT, shock_type = "funding", shock_size = 0.02)
+
+runs_d <- run_many(mkt_d, learning_rules(), checkouts = CHECKOUTS, reps = REPS)
+runs_f <- run_many(mkt_f, learning_rules(), checkouts = CHECKOUTS, reps = REPS)
+
+prof <- rbindlist(list(
+  capture_profile(runs_d)[, shock := "competitors reprice"],
+  capture_profile(runs_f)[, shock := "cost of funds rises 2 points"]
+))
+
+before <- function(p) p[t < SHOCK_AT & t > 1000L, mean(captured)]
+after <- function(p) p[t > SHOCK_AT & t < 2000L, mean(captured)]
+end <- function(p) p[t > 2500L, mean(captured)]
+pd <- prof[shock == "competitors reprice"]
+pf <- prof[shock == "cost of funds rises 2 points"]
+moved_d <- sum(mkt_d$best_rate_before != mkt_d$best_rate_after)
+moved_f <- sum(mkt_f$best_rate_before != mkt_f$best_rate_after)
+still_runs <- run_many(make_market(), learning_rules(), checkouts = CHECKOUTS, reps = REPS)
+still_saving <- paired_saving(still_runs, "one bandit per band", "shared prior across bands")$share
+```
+
+Nothing before this chapter moves. Real markets move all the time, so the pilot has to test which
+kind of movement matters.
+
+Halfway through the campaign, at checkout `r nk(SHOCK_AT)`, one of two things happens:
+
+| | What changes | How the provider finds out |
+|---|---|---|
+| **A competitor undercuts** | take-up falls at every price, in every band | it doesn't; it has to notice from checkouts |
+| **The cost of money rises 2 points** | break-even rises, so margin falls at every price | at once, from its own funding desk |
+
+Both move the best price: `r moved_d` of `r mkt_d$n_bands` bands in the first case,
+`r moved_f` of `r mkt_f$n_bands` in the second. The two events look similar. Their consequences aren't.
+
+## A measure that survives a shock
+
+Margin lost can't be compared across the break. After competitors reprice there's simply
+less margin available, so a rule that stood still would appear to improve. The measure used here
+is instead the **share of available margin captured** — contribution earned divided by the
+contribution the best rate would have earned, in the market as it is now. A rule that adapts
+perfectly sits at 1 in both regimes.
+
+```{r}
+#| label: fig-shocks
+#| fig-cap: "Share of available margin captured, in blocks of 250 checkouts. The shock
+#|   lands at 1,500."
+#| fig-height: 4.8
+ggplot(prof, aes(t, captured, colour = rule)) +
+  geom_vline(xintercept = SHOCK_AT, colour = pal$ink, linetype = "22", linewidth = 0.6) +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 1.6) +
+  facet_wrap(~shock) +
+  scale_colour_manual(values = rule_colours, name = NULL) +
+  scale_y_continuous(labels = label_percent(accuracy = 1)) +
+  labs(
+    title = "Share of available margin captured, before and after each shock",
+    subtitle = sprintf("%d replications; dashed line is the shock", REPS),
+    x = "Checkouts", y = "Share of available margin captured"
+  )
+```
+
+## The funding shock costs nothing
+
+Capture goes from `r pc(before(pf))` before the shock to `r pc(after(pf))` right after, and
+`r pc(end(pf))` by the end. It doesn't dip. It keeps improving on its own trend.
+
+The reason is that this shock changes only what the rule was **told**. Margin is computed from
+the card, the cost of money and the band's expected loss, and all three are known the moment
+they change. Everything the rule learned from `r nk(SHOCK_AT)` checkouts is still correct. It
+reprices on the next checkout, for free, without learning anything new.
+
+## The demand shock never recovers
+
+Capture falls from `r pc(before(pd))` to `r pc(after(pd))`, and it's still `r pc(end(pd))` at
+the end of the campaign, `r nk(CHECKOUTS - SHOCK_AT)` checkouts later.
+
+This shock hits the **learned** part. Every take-up rate the rule holds was measured in a market
+that no longer exists, and neither rule knows that. Both keep adding to their
+counts: a belief built on 200 old observations and 20 new ones is still mostly a description of
+the old market.
+
+Borrowing doesn't rescue it either. The shared prior keeps roughly the advantage it had before
+the shock, because the prior is estimated from the same stale counts as everything else. The
+empirical Bayes step has no notion of time in it.
+
+## What this identifies
+
+What's missing from both rules is **forgetting**: discounting old observations, keeping a
+sliding window, or detecting the break and resetting. All three are studied
+[@garivier2011; @besbes2014]. None are in this pilot, and adding one is the obvious next
+question.
+
+This also limits the earlier chapters. Everything measured earlier assumes a market that
+stands still. On a portfolio where a competitor undercuts twice a year, the loss from not noticing
+the change is larger than the `r pc(still_saving, 1)` borrowing saves.
+
+## And if the price only moved once a day
+
+Everything above re-decides at every checkout. A provider that revised its grid on a schedule
+would collect results and change prices only when the batch closed. That's closer to how
+pricing actually runs, and it's been analyzed as its own problem [@perchet2016], so it's
+worth knowing what it costs here.
+
+```{r}
+#| label: fig-batch
+#| fig-cap: "The same campaign with the decision batched. A batch of 1,000 means the grid
+#|   is revised once per third of the campaign."
+#| fig-height: 4.2
+batches <- c(1L, 25L, 100L, 250L, 500L, 1000L)
+bt <- rbindlist(lapply(batches, function(b) {
+  rules <- list(
+    "one bandit per band"       = function(m) rule_thompson(m, pooled = FALSE, batch = b),
+    "shared prior across bands" = function(m) rule_thompson(m, pooled = TRUE, batch = b)
+  )
+  r <- run_many(make_market(), rules, checkouts = CHECKOUTS, reps = REPS)
+  f <- final_cost(r); setkey(f, rule)
+  sv <- paired_saving(r, "one bandit per band", "shared prior across bands")
+  data.table(batch = b,
+             independent = f["one bandit per band"]$mean,
+             shared = f["shared prior across bands"]$mean,
+             share = sv$share, se = sv$se_share)
+}))
+
+m1 <- melt(bt[, .(batch, independent, shared)], id.vars = "batch",
+           variable.name = "rule", value.name = "cost")
+m1[, rule := factor(fifelse(rule == "independent", "one bandit per band",
+                            "shared prior across bands"))]
+ggplot(m1, aes(batch, cost, colour = rule)) +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 2.2) +
+  scale_colour_manual(values = rule_colours, name = NULL) +
+  scale_x_continuous(trans = "log10", breaks = batches) +
+  labs(
+    title = "Margin lost by each rule, by how often the price may change",
+    subtitle = sprintf("%s checkouts, %d replications", nk(CHECKOUTS), REPS),
+    x = "Checkouts between decisions (log scale)",
+    y = "Margin lost over the campaign (EUR)"
+  )
+```
+
+```{r}
+#| label: tbl-batch
+#| echo: false
+knitr::kable(bt[, .(
+  `Checkouts between decisions` = batch,
+  `One bandit per band` = round(independent),
+  `Shared prior` = round(shared),
+  `Saved by borrowing` = pc(share, 1),
+  SE = pc(se, 1)
+)], caption = "Money shown is margin lost over one campaign.")
+```
+
+The independent rule barely notices. Batching delays what it knows, but a bandit that's
+exploring anyway loses little by exploring on slightly older data.
+
+The shared prior loses most of its advantage: from `r pc(bt[batch == 1L]$share, 1)` at every
+checkout to `r pc(bt[batch == max(batches)]$share, 1)` at one decision per
+`r nk(max(batches))`. The reason is that borrowing is a cold-start mechanism, and a batch **is**
+a cold start that everybody serves together: by the time the first batch closes, every band
+has its own data and there's much less left to borrow.
+
+This limits everything measured earlier. **A shared prior is worth most where decisions are fastest** — an
+automated checkout rather than a monthly pricing review. A provider revising its grid quarterly
+shouldn't expect these numbers.
+
+```{r}
+#| output: asis
+#| echo: false
+source_note("09-when-the-market-moves.qmd")
+```

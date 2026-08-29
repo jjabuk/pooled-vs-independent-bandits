@@ -1,0 +1,142 @@
+# The question {.unnumbered}
+
+```{r}
+#| label: setup
+#| include: false
+source("R/_common.R")
+mkt <- make_market()
+runs <- run_many(mkt, standard_rules(), checkouts = CHECKOUTS, reps = REPS)
+fin <- final_cost(runs)
+setkey(fin, rule)
+one <- fin["one price for everybody"]$mean
+ind <- fin["one bandit per band"]$mean
+sha <- fin["shared prior across bands"]$mean
+sav <- paired_saving(runs, "one bandit per band", "shared prior across bands")
+k1 <- single_best_rate(mkt)
+avail <- CHECKOUTS * mean(mkt$best_value_before)
+```
+
+A shopper reaches an online checkout and is offered the option to pay over twelve months. The
+provider has a rate card of `r mkt$n_rates` prices, `r rate(min(mkt$rates))` to
+`r rate(max(mkt$rates))`, and `r mkt$n_bands` risk bands to apply it to.
+
+Price higher and you earn more on every plan you write. But fewer shoppers take one, and the
+ones who still do are the ones who had no better option. The best price is different for every
+band, and the provider doesn't know it.
+
+**Posting one price for every band** is where a provider starts. Over a campaign of
+`r nk(CHECKOUTS)` checkouts it gives up `r pc(one / avail, 0)` of the margin that was
+available.
+
+**Letting every band learn its own price** works, eventually. With `r nk(CHECKOUTS)` checkouts
+split across `r mkt$n_bands` bands and `r mkt$n_rates` prices, eventually is longer than the
+campaign.
+
+So: should a band be allowed to start from what the other bands have already learned?
+
+First, what a provider would do if it knew everything:
+
+```{r}
+#| label: fig-answer
+#| fig-cap: "What a provider would do if it knew everything. The best price rises with risk
+#|   because break-even does; what it earns does not rise with it."
+#| fig-height: 4.4
+best_price <- mkt$rates[mkt$best_rate_before]
+# Percentages are multiplied out rather than formatted, because the two panels
+# have free scales and a formatter would hit both.
+pr <- rbindlist(list(
+  data.table(band = seq_len(mkt$n_bands), y = 100 * mkt$breakeven,
+             series = "break-even price", panel = "the price it would charge (%)"),
+  data.table(band = seq_len(mkt$n_bands), y = 100 * best_price,
+             series = "best price", panel = "the price it would charge (%)"),
+  data.table(band = seq_len(mkt$n_bands), y = mkt$best_value_before,
+             series = "value", panel = "what it earns per checkout (EUR)")
+))
+ribbon <- data.table(band = seq_len(mkt$n_bands),
+                     lo = 100 * mkt$breakeven, hi = 100 * best_price,
+                     panel = "the price it would charge (%)")
+peak <- which.max(mkt$best_value_before)
+
+ggplot(pr, aes(band, y)) +
+  geom_ribbon(data = ribbon, inherit.aes = FALSE,
+              aes(x = band, ymin = lo, ymax = hi), fill = pal$main, alpha = 0.13) +
+  geom_line(aes(colour = series, linetype = series), linewidth = 0.9) +
+  geom_point(aes(colour = series), size = 2) +
+  facet_wrap(~panel, scales = "free_y") +
+  scale_x_continuous(breaks = seq(2, mkt$n_bands, by = 2)) +
+  scale_colour_manual(values = c("break-even price" = pal$mid,
+                                 "best price" = pal$main,
+                                 "value" = pal$accent),
+                      breaks = c("break-even price", "best price"), name = NULL) +
+  scale_linetype_manual(values = c("break-even price" = "22",
+                                   "best price" = "solid", "value" = "solid"),
+                        breaks = c("break-even price", "best price"), name = NULL) +
+  labs(
+    title = "Weak bands are charged more, and are still worth less",
+    subtitle = sprintf("The shaded gap is the mark-up over break-even; earnings peak at band %d, not band %d",
+                       peak, mkt$n_bands),
+    x = "Band (1 is the strongest file)", y = NULL
+  )
+```
+
+The right-hand panel is worth a second look. The weakest band is charged the most and earns the
+least. Raising the price drives away the shoppers who had an alternative and keeps the ones who
+didn't, so the pool that accepts gets worse as the price rises. That is what separates this
+from ordinary retail pricing, and [chapter 4](04-what-a-plan-earns.qmd) is about it.
+
+Nobody has that picture, of course. The take-up behind it is exactly what has to be learned, and
+here are three ways of going about it:
+
+```{r}
+#| label: fig-headline
+#| fig-cap: "Margin lost over the campaign. Lower is better; the band is the 10th to 90th
+#|   percentile across replications."
+#| fig-height: 4.6
+s <- summarise_runs(runs)
+ggplot(s, aes(t, mean, colour = rule, fill = rule)) +
+  geom_ribbon(aes(ymin = lo, ymax = hi), alpha = 0.16, colour = NA) +
+  geom_line(linewidth = 0.9) +
+  scale_colour_manual(values = rule_colours, name = NULL) +
+  scale_fill_manual(values = rule_colours, guide = "none") +
+  labs(
+    title = "Margin lost over the campaign, three pricing rules",
+    subtitle = sprintf("%d bands, %d prices on the card, %s checkouts, %d campaigns",
+                       mkt$n_bands, mkt$n_rates, nk(CHECKOUTS), REPS),
+    x = "Checkouts", y = "Margin lost (EUR, cumulative)",
+    caption = "Every checkout is charged the gap between the best value available in its band and the value of the price it was actually offered."
+  )
+```
+
+| Pricing rule | Margin lost | Against one price | Chapter |
+|---|---:|---:|---|
+| One price for every band | `r pc(one / avail, 1)` | — | [The checkout](02-the-checkout.qmd) |
+| One bandit per band | `r pc(ind / avail, 1)` | `r pc((one - ind) / one, 0)` less | [Chapter 5](05-how-the-rule-works.qmd) |
+| **A shared prior across bands** | **`r pc(sha / avail, 1)`** | **`r pc((one - sha) / one, 0)` less** | [Chapter 7](07-what-borrowing-buys.qmd) |
+
+Margin lost is measured against the best price available in each band, so a rule that always
+picked correctly would lose nothing. Borrowing removes `r pc(sav$share, 1)` of what learning
+alone still gives up, with a standard error of `r pc(sav$se_share, 1)`.
+
+## Where to go from here
+
+| If you have | Read |
+|---|---|
+| **two minutes** | [What came out of it](10-what-came-out-of-it.qmd) — the four findings with their numbers |
+| **fifteen minutes** | that, then [how finely to cut the card](08-how-finely-to-cut-the-card.qmd) and [when the market moves](09-when-the-market-moves.qmd), which are where the findings come from |
+| **the whole thing** | start at [what the words mean](01-the-words.qmd), then [how the rule works](05-how-the-rule-works.qmd), which follows one checkout through the machinery with real numbers |
+
+The headline is not that a shared prior works. It is that **the version everyone would write
+first stops working exactly where it should help most**, and that a rule using the shape of
+demand is worth four times more than either.
+
+Before any of it, three things this analysis is not. It runs on an invented market, so every
+number is a property of parameters somebody chose. It learns **demand, not risk** — the
+scorecard is an input and stays one. And it re-prices at every checkout, which an automated
+checkout can do and a monthly pricing review cannot. The full list is in
+[the limitations](limitations.qmd).
+
+```{r}
+#| output: asis
+#| echo: false
+source_note("index.qmd")
+```

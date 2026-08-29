@@ -1,0 +1,180 @@
+---
+title: "What came out of it"
+subtitle: "The four findings, and what they are worth"
+---
+
+```{r}
+#| label: setup
+#| include: false
+source("R/_common.R")
+mkt <- make_market()
+runs <- run_many(mkt, standard_rules(), checkouts = CHECKOUTS, reps = REPS)
+fin <- final_cost(runs); setkey(fin, rule)
+sav <- paired_saving(runs, "one bandit per band", "shared prior across bands")
+one <- fin["one price for everybody"]$mean
+avail <- CHECKOUTS * mean(mkt$best_value_before)
+
+rng <- rbindlist(lapply(c(2L, 3L, 4L, 8L, 24L, 48L, 72L, 96L, 192L, 288L), function(G) {
+  m <- make_market(n_bands = G)
+  r <- run_many(m, learning_rules(), checkouts = CHECKOUTS, reps = 30L)
+  sv <- paired_saving(r, "one bandit per band", "shared prior across bands")
+  data.table(Bands = G, `Checkouts each` = round(CHECKOUTS / G),
+             Saved = sv$share, se = sv$se_share)
+}))
+orc_fine <- {
+  m <- make_market(n_bands = 288L)
+  r <- run_many(m, oracle_rules(), checkouts = CHECKOUTS, reps = 30L)
+  paired_saving(r, "one bandit per band", "prior handed over, not estimated")$share
+}
+rng[, Verdict := fifelse(Saved > 2 * se, "saves",
+                  fifelse(Saved < -2 * se, "costs", "no measurable difference"))]
+```
+
+## Borrowing works, but by less than it's usually sold for
+
+On the grid used through most of this analysis, a shared prior across bands saves
+**`r pc(sav$share, 1)`** of the margin an independent bandit loses, with a standard error of
+`r pc(sav$se_share, 1)`. That's `r n0(abs(sav$saved) / sav$se, 1)` standard errors from zero,
+so it's measured. In money, `r eur(sav$saved)` on a campaign of `r nk(CHECKOUTS)` checkouts
+out of `r eur(avail)` available.
+
+It's also small enough that a single A/B test between the two rules would miss it. Anyone
+comparing them once, on one campaign, would learn nothing.
+
+## The method fails on a fine grid. The idea doesn't.
+
+This is the finding to be careful about, because the obvious reading of it is wrong.
+
+Sweeping grids from 2 to 288 bands, the shared prior helps in the middle and **costs** money at
+the fine end — down to `r pc(rng[Bands == 288L]$Saved, 1)` at 288 bands, measured. Read alone,
+that says: don't pool when the grid is fine.
+
+```{r}
+#| label: tbl-range
+#| echo: false
+knitr::kable(rng[, .(Bands, `Checkouts each`,
+                     `Borrowing` = paste0(pc(Saved, 1), " (", Verdict, ")"))])
+```
+
+It says the opposite. Run the same sweep against a control that is **handed** the true
+population prior instead of estimating one, and the control saves *more* as the grid gets finer —
+`r pc(orc_fine, 1)` at 288 bands, where the estimated version loses
+`r pc(abs(rng[Bands == 288L]$Saved), 1)`.
+
+So borrowing between bands becomes more valuable exactly as the data thins, which is what
+intuition says it should do. What breaks is the fitting of the prior from that same thin data.
+Method of moments on a handful of voting bands is a weak estimator and it fails well before
+the idea does.
+
+**The practical statement isn't "don't pool on a fine grid". It's "don't pool with this
+estimator". The fix is a better estimator.**
+
+## Only one kind of change hurts
+
+When the cost of money rises, the best price moves in most bands and **neither rule loses
+anything**. Nothing that was learned became wrong, only what was known.
+
+When a competitor undercuts, take-up falls at every price, and capture drops from 87% to 84% of
+available margin. Neither rule recovers before the campaign ends, because neither forgets.
+Borrowing doesn't help here either: the prior is estimated from the same stale counts as everything
+else.
+
+So non-stationarity isn't one problem. It's harmless where it touches what the rule was told,
+and unrecovered where it touches what the rule learned.
+
+## Borrowing is worth most where decisions are fastest
+
+With the decision batched instead of made at every checkout:
+
+| Checkouts between decisions | Borrowing saves |
+|---|---|
+| 1 | 6.5% |
+| 100 | 5.7% |
+| 1,000 | 2.7% |
+
+A batch is a cold start that every band serves together. By the time the first batch closes,
+every band has its own data, and there's much less left to borrow.
+
+## And there was something worth four times more
+
+The rules compared here hold one belief per price and learn each separately, although take-up
+falls with price in every band. A rule that fits a two-parameter demand curve instead removes
+about **four times** as much of the margin lost as the shared prior does, and it shares
+nothing between bands at all.
+
+The comparison flatters it: this market generates take-up from the same curve the rule fits. But
+the ordering isn't in doubt, and it's the finding a practitioner should act on first. **Use the
+structure you already know about demand. Then consider borrowing.**
+
+## All of it in one picture
+
+```{r}
+#| label: fig-summary
+#| fig-cap: "What borrowing saves under every condition tested. Bars are two standard errors."
+#| fig-height: 4.6
+SUM_REPS <- 30L
+conds <- rbindlist(list(
+  data.table(group = "bands in the grid", label = "4 bands",   bands = 4L,  batch = 1L),
+  data.table(group = "bands in the grid", label = "12 bands",  bands = 12L, batch = 1L),
+  data.table(group = "bands in the grid", label = "48 bands",  bands = 48L, batch = 1L),
+  data.table(group = "bands in the grid", label = "288 bands", bands = 288L, batch = 1L),
+  data.table(group = "checkouts between decisions", label = "every checkout", bands = 12L, batch = 1L),
+  data.table(group = "checkouts between decisions", label = "every 100",      bands = 12L, batch = 100L),
+  data.table(group = "checkouts between decisions", label = "every 1,000",    bands = 12L, batch = 1000L)
+))
+res <- rbindlist(lapply(seq_len(nrow(conds)), function(i) {
+  cd <- conds[i]
+  m <- make_market(n_bands = cd$bands)
+  rules <- list(
+    "one bandit per band"       = function(x) rule_thompson(x, pooled = FALSE, batch = cd$batch),
+    "shared prior across bands" = function(x) rule_thompson(x, pooled = TRUE,  batch = cd$batch)
+  )
+  r <- run_many(m, rules, checkouts = CHECKOUTS, reps = SUM_REPS)
+  sv <- paired_saving(r, "one bandit per band", "shared prior across bands")
+  cbind(cd, data.table(share = sv$share, se = sv$se_share))
+}))
+res[, label := factor(label, levels = rev(unique(label)))]
+
+ggplot(res, aes(share, label, colour = group)) +
+  geom_vline(xintercept = 0, colour = "grey45", linewidth = 0.5) +
+  geom_errorbarh(aes(xmin = share - 2 * se, xmax = share + 2 * se),
+                 height = 0.22, linewidth = 0.7) +
+  geom_point(size = 3.2) +
+  facet_wrap(~group, ncol = 1, scales = "free_y") +
+  scale_x_continuous(labels = label_percent(accuracy = 1)) +
+  scale_colour_manual(values = c("bands in the grid" = pal$main,
+                                 "checkouts between decisions" = pal$accent),
+                      guide = "none") +
+  labs(
+    title = "Borrowing helps in the middle of the grid, and only when decisions are fast",
+    subtitle = sprintf("Share of margin-lost removed by the shared prior, %d campaigns each",
+                       SUM_REPS),
+    x = "Saved by borrowing", y = NULL
+  )
+```
+
+
+
+- **Borrow when the grid is in the middle range** — roughly 8 to 48 bands here — and when prices
+  can move at every checkout. That's an automated checkout, not a monthly pricing review.
+- **Don't expect it to scale with the grid.** Past about `r rng[Verdict == "costs"][1]$Bands`
+  bands here, cutting the portfolio finer makes borrowing actively harmful.
+- **Solve forgetting before solving priors.** A market that moves costs more than a prior saves.
+
+## What this pilot does not do
+
+Every number here comes from a market that was invented, with take-up curves set by hand and an
+adverse-selection strength chosen rather than estimated. The rule prices at every checkout,
+sees its outcome immediately, and never forgets. A study that wanted to be believed about a real
+book would fit the curves to real take-up data, estimate the selection, allow for outcomes
+that arrive a year late, and batch the decision by default.
+
+What it does settle is narrower and it's measured: **the value of a shared prior isn't
+monotone in how little data you have. It turns negative when the grid is fine enough, and it
+survives neither a slow decision cycle nor a market that moves.**
+
+```{r}
+#| output: asis
+#| echo: false
+source_note("10-what-came-out-of-it.qmd")
+```

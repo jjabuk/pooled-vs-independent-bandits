@@ -1,0 +1,558 @@
+[
+  {
+    "objectID": "index.html",
+    "href": "index.html",
+    "title": "How much is it worth to price a band with what the other bands know?",
+    "section": "",
+    "text": "The question\nA shopper reaches an online checkout and is offered the option to pay over twelve months. The provider has a rate card of 21 prices, 10.0% to 30.0%, and 12 risk bands to apply it to.\nPrice higher and you earn more on every plan you write. But fewer shoppers take one, and the ones who still do are the ones who had no better option. The best price is different for every band, and the provider doesn’t know it.\nPosting one price for every band is where a provider starts. Over a campaign of 3,000 checkouts it gives up 15% of the margin that was available.\nLetting every band learn its own price works, eventually. With 3,000 checkouts split across 12 bands and 21 prices, eventually is longer than the campaign.\nSo: should a band be allowed to start from what the other bands have already learned?\nFirst, what a provider would do if it knew everything:\nFigure 1: What a provider would do if it knew everything. The best price rises with risk because break-even does; what it earns does not rise with it.\nThe right-hand panel is worth a second look. The weakest band is charged the most and earns the least. Raising the price drives away the shoppers who had an alternative and keeps the ones who didn’t, so the pool that accepts gets worse as the price rises. That is what separates this from ordinary retail pricing, and chapter 4 is about it.\nNobody has that picture, of course. The take-up behind it is exactly what has to be learned, and here are three ways of going about it:\nFigure 2: Margin lost over the campaign. Lower is better; the band is the 10th to 90th percentile across replications.\nMargin lost is measured against the best price available in each band, so a rule that always picked correctly would lose nothing. Borrowing removes 5.8% of what learning alone still gives up, with a standard error of 0.9%.",
+    "crumbs": [
+      "The question"
+    ]
+  },
+  {
+    "objectID": "index.html#where-to-go-from-here",
+    "href": "index.html#where-to-go-from-here",
+    "title": "How much is it worth to price a band with what the other bands know?",
+    "section": "Where to go from here",
+    "text": "Where to go from here\n\n\n\nIf you have\nRead\n\n\n\n\ntwo minutes\nWhat came out of it — the four findings with their numbers\n\n\nfifteen minutes\nthat, then how finely to cut the card and when the market moves, which are where the findings come from\n\n\nthe whole thing\nstart at what the words mean, then how the rule works, which follows one checkout through the machinery with real numbers\n\n\n\nThe headline is not that a shared prior works. It is that the version everyone would write first stops working exactly where it should help most, and that a rule using the shape of demand is worth four times more than either.\nBefore any of it, three things this analysis is not. It runs on an invented market, so every number is a property of parameters somebody chose. It learns demand, not risk — the scorecard is an input and stays one. And it re-prices at every checkout, which an automated checkout can do and a monthly pricing review cannot. The full list is in the limitations.\nRuns from index.qmd; shared code in R/.",
+    "crumbs": [
+      "The question"
+    ]
+  },
+  {
+    "objectID": "01-the-words.html",
+    "href": "01-the-words.html",
+    "title": "1  What is going on here",
+    "section": "",
+    "text": "1.1 What each word means\nA shopper reaches an online checkout and is offered the option to pay over twelve months. The provider picks a price. The shopper takes the plan or pays another way.\nThe provider doesn’t pick that price freely. It picks one price from its own rate card, and which prices are worth picking depends on which band the shopper falls into. It knows what lending to that band costs. It doesn’t know who will say yes, and the only way to find out is to quote and watch.\nThat’s the whole setting. Everything after this is about one question:",
+    "crumbs": [
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>What is going on here</span>"
+    ]
+  },
+  {
+    "objectID": "01-the-words.html#what-each-word-means",
+    "href": "01-the-words.html#what-each-word-means",
+    "title": "1  What is going on here",
+    "section": "",
+    "text": "Term\nHere\nIn a provider\n\n\n\n\nCheckout\none shopper who has to be quoted a price\na checkout session with an instalment option\n\n\nBand\nwhich group the shopper belongs to; one bandit owns one band\nthe risk band, in practice crossed with merchant category and basket size\n\n\nRate card\nthe 21 prices that may be quoted; nothing between them can be\nthe price table the pricing engine is configured with\n\n\nTake-up\nthe share of a band that says yes at a given price\nthe take-up or conversion rate on the instalment option\n\n\nContribution\nprice minus funding minus expected loss, on the basket\nmargin on a plan that is written\n\n\nBest price\nthe price on the card that earns most per checkout in that band: take-up times margin, at its peak\nwhat a provider would quote if it already knew every take-up rate\n\n\nMargin lost\nthe value of the best price for that band, minus the value of the price actually quoted\nmoney that was there and wasn’t taken\n\n\nPricing rule\nhow the next price is chosen\nthe pricing policy\n\n\nPortfolio\nall the plans the provider has written\nthe book",
+    "crumbs": [
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>What is going on here</span>"
+    ]
+  },
+  {
+    "objectID": "01-the-words.html#money",
+    "href": "01-the-words.html#money",
+    "title": "1  What is going on here",
+    "section": "1.2 Money",
+    "text": "1.2 Money\nAll money here is per checkout, in euro, on a basket of €600 paid over twelve months.",
+    "crumbs": [
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>What is going on here</span>"
+    ]
+  },
+  {
+    "objectID": "01-the-words.html#how-long-a-campaign-is",
+    "href": "01-the-words.html#how-long-a-campaign-is",
+    "title": "1  What is going on here",
+    "section": "1.3 How long a campaign is",
+    "text": "1.3 How long a campaign is\nA campaign here is 3,000 checkouts. Whether that’s an afternoon or a quarter depends on which part of the grid you’re looking at, and that’s the point.\nA large provider sees 3,000 checkouts in minutes across its whole estate. But prices aren’t learned across the estate. They’re learned per band, and a band is a risk grade inside a merchant category inside a basket-size split. A newly onboarded merchant, a new category, or a grid that’s just been re-cut gives its thinnest bands tens of checkouts a day, not thousands. On the grid used here, 3,000 checkouts means 250 per band — a week or two of one mid-sized merchant.\nThat’s the situation this analysis is about. A provider whose every band already has years of history has no cold start, and no question to answer.",
+    "crumbs": [
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>What is going on here</span>"
+    ]
+  },
+  {
+    "objectID": "01-the-words.html#what-is-known-and-what-is-not",
+    "href": "01-the-words.html#what-is-known-and-what-is-not",
+    "title": "1  What is going on here",
+    "section": "1.4 What is known and what is not",
+    "text": "1.4 What is known and what is not\nThe whole problem comes from this split:\n\n\n\nKnown before the campaign starts\nLearned from checkouts\n\n\n\n\nthe rate card\nthe take-up of every (band, price) pair\n\n\neach band’s expected loss\n\n\n\nthe cost of funds\n\n\n\nhow loss rises with the price\n\n\n\n\nThere are 12 bands and 21 prices, so there are 252 take-up rates to learn and nothing else.\nThis is demand learning, not risk learning. The scorecard is an input. What the rule discovers is who says yes at what price, and the price it picks is the one that earns most once the given risk is paid for.\n\n\n\n\n\n\n\n\nFigure 1.1: The pricing grid. One square is one take-up rate to learn; one band is one bandit.\n\n\n\n\n\n\n\n\n\n\n\nWhere the code lives\n\n\n\n\n\nThis chapter runs from 01-the-words.qmd. Shared across all of them: R/market.R builds the market, R/policies.R holds the three pricing rules, R/simulate.R runs campaigns and defines margin given up, and R/_common.R carries the plot theme and the formatters.",
+    "crumbs": [
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>What is going on here</span>"
+    ]
+  },
+  {
+    "objectID": "02-the-checkout.html",
+    "href": "02-the-checkout.html",
+    "title": "2  The checkout",
+    "section": "",
+    "text": "2.1 What is being priced\nNot every buy-now-pay-later product has a price to set. The interest-free pay-in-4 is paid for by the merchant, and the shopper has nothing to react to. This analysis is about the longer instalment plan, where the shopper pays for the credit — the only version of the product where a pricing decision exists at all.",
+    "crumbs": [
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>The checkout</span>"
+    ]
+  },
+  {
+    "objectID": "02-the-checkout.html#who-decides-it",
+    "href": "02-the-checkout.html#who-decides-it",
+    "title": "2  The checkout",
+    "section": "2.2 Who decides it",
+    "text": "2.2 Who decides it\nThe advertisement says “from 10%”, and the word doing the work is from.\nPublished: a range, a representative example, the fee schedule.\nNot published: the price this shopper will see. That comes from the risk band, the basket and the merchant, and the shopper learns it at the checkout. Two people buying the same afternoon get quoted differently, and that’s ordinary risk-based pricing rather than an irregularity.\nThe law caps what a consumer lender can charge. Every price on the card used here sits below that cap, so it never binds and plays no part in the analysis.\nSetting a price while you’re still learning what demand looks like is a standard problem in revenue management (Phillips 2005). den Boer (2015) surveys the version where the demand curve has to be estimated as you go.",
+    "crumbs": [
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>The checkout</span>"
+    ]
+  },
+  {
+    "objectID": "02-the-checkout.html#why-this-product-and-not-another",
+    "href": "02-the-checkout.html#why-this-product-and-not-another",
+    "title": "2  The checkout",
+    "section": "2.3 Why this product and not another",
+    "text": "2.3 Why this product and not another\nHow much freedom there is to price the individual depends entirely on what’s being sold:\n\n\n\n\n\n\n\nProduct\nRoom to price the individual\n\n\n\n\nInstalment plan at checkout\na great deal, decided automatically, thousands of times a day\n\n\nCash loan from a bank\na great deal, but the grid is revised on a schedule\n\n\nCredit card\nalmost none; usually one posted rate\n\n\nDeposits\nnone; one posted rate for everyone\n\n\n\nThe checkout is where per-shopper pricing is genuinely automatic and genuinely frequent. A credit card posted at one rate for everybody would make this analysis unnecessary.\nIt’s also where the question of this analysis keeps coming back rather than arriving once. A provider adds a merchant, a category, a new basket-size split, and the grid grows a band that has never quoted anybody.",
+    "crumbs": [
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>The checkout</span>"
+    ]
+  },
+  {
+    "objectID": "02-the-checkout.html#what-the-business-looks-like",
+    "href": "02-the-checkout.html#what-the-business-looks-like",
+    "title": "2  The checkout",
+    "section": "2.4 What the business looks like",
+    "text": "2.4 What the business looks like\nMost checkouts don’t become plans — at the best price for each band, roughly a third of shoppers take one. The rest pay another way and the provider earns nothing from them. That’s why the price is chosen to maximise margin per checkout rather than per plan: a price that earns a lot from the few who accept can still be the wrong price.\nRuns from 02-the-checkout.qmd; shared code in R/.\n\n\n\n\nden Boer, Arnoud V. 2015. “Dynamic Pricing and Learning: Historical Origins, Current Research, and New Directions.” Surveys in Operations Research and Management Science 20 (1): 1–18.\n\n\nPhillips, Robert L. 2005. Pricing and Revenue Optimization. Stanford University Press.",
+    "crumbs": [
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>The checkout</span>"
+    ]
+  },
+  {
+    "objectID": "03-the-rate-card.html",
+    "href": "03-the-rate-card.html",
+    "title": "3  The card and the bands",
+    "section": "",
+    "text": "3.1 The card\nThe rate card is the list of prices the provider can offer. This one has 21 prices: every whole percentage point from 10.0% to 30.0%.\n“A price on the card” means one of those 21 numbers. When a checkout arrives, the rule picks one and shows it to the shopper. Nothing in between can be offered — there’s no 15.5% on this card, only 15.0% and 16.0%.\nWhy a card instead of any continuous price? Because this is how real pricing engines work. Each price is a decision someone configured. This maps directly to how bandits work: each price is an “arm”.\nHow finely to cut the card is a design choice with trade-offs. 21 prices times 12 bands means 252 separate take-up rates to learn from the same traffic. Chapter 8 explores the other side: how many bands to use.",
+    "crumbs": [
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>The card and the bands</span>"
+    ]
+  },
+  {
+    "objectID": "03-the-rate-card.html#the-bands",
+    "href": "03-the-rate-card.html#the-bands",
+    "title": "3  The card and the bands",
+    "section": "3.2 The bands",
+    "text": "3.2 The bands\nA price is quoted to a band, not to a person. Here, a band is the risk band from the scorecard. In a real provider, it’s that band crossed with merchant category and basket size — which is how six bands become sixty.\nThese are two different types of things, and the analysis keeps them separate:\n\n\n\n\n\n\n\n\n\nWhat it is\nHow many\n\n\n\n\nprice\none entry on the card, the thing the rule chooses\n21\n\n\nband\nwhich group the shopper belongs to, given before pricing starts\n12\n\n\n(band, price) pair\none unknown take-up rate, one Beta distribution\n252\n\n\n\n\n3.2.1 Does everyone in a band see the same price?\nIn a deployed system, yes. In this analysis, no — and the difference matters.\nA provider that fixes its pricing grid for a month offers every shopper in a band the same price during that month. That’s the standard approach, and what “posting a rate card” means.\nThe rule here makes a new decision at every checkout, and it decides by sampling. Two shoppers in the same band, arriving a minute apart, might get different prices — not because they’re different, but because the rule is still uncertain and buying information. This exploration is how bandits learn.\nThis is also the least realistic part of the design. Real pricing systems don’t do this, and offering different prices to identical shoppers raises fairness concerns before technical ones. Chapter 9 measures the cost of stopping this: hold the decision fixed for a batch of checkouts, quote everyone in a band the same price until the batch closes, and see what’s lost.\n\n\n3.2.2 What separates one band from the next\nTwo things, both mechanical.\n\n\n\n\n\n\n\n\nFigure 3.1: What separates bands: the cost to lend and how price-sensitive shoppers are.\n\n\n\n\n\nExpected loss rises across bands, so break-even rises with it. Band 12 needs 18.5% before earning any profit; band 1 needs only 9.5%.\nPrice sensitivity falls across bands. Shoppers with the best credit have other options — cards they could use instead. The weakest band has fewer alternatives and is less price-sensitive.\nThese two forces pull in opposite directions. That’s why the best price is different for every band, not just higher for riskier ones. Put them together and the whole problem appears in one picture:\n\n\n\n\n\n\n\n\nFigure 3.2: Value per checkout for every band and price. Only profitable prices are shown. The ring marks the best price in each band.\n\n\n\n\n\nThe empty space on the left is prices that lose money for that band. It grows as bands get weaker, because break-even rises. The ring drifts right for the same reason.\n\n\n3.2.3 What “the best price in a band” means\nFor a band, each price on the card earns take-up × margin per checkout: how many shoppers accept, times what the provider makes on each one who does. These two move in opposite directions along the card, so their product peaks somewhere in the middle. That peak is the best price.\nIt’s not the price with the highest margin — too many shoppers refuse that one. It’s not the price most shoppers accept — that one earns too little. And it’s not best for the shopper, who would prefer the lowest price on the card.\nIt’s a property of the market, not of any rule. It’s what a provider would offer if it already knew every take-up rate. The whole question is: how quickly, and at what cost, can a rule find it?\nThis picture shows what the provider wants. But it doesn’t have it yet: take-up is the one thing it must learn.\nRuns from 03-the-rate-card.qmd; shared code in R/.",
+    "crumbs": [
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>The card and the bands</span>"
+    ]
+  },
+  {
+    "objectID": "04-what-a-plan-earns.html",
+    "href": "04-what-a-plan-earns.html",
+    "title": "4  What a plan earns",
+    "section": "",
+    "text": "4.1 The margin\nOn a plan that is accepted:\n\\[\n\\text{contribution} = \\text{price} - \\text{funding} - \\text{expected loss}\n\\]\nAll as a share of the basket. Funding and servicing costs are 8.0%. Multiply this margin by the probability the shopper accepts, and you get the expected contribution per checkout. This is what every rule in this book tries to maximize.\nFigure 4.1: Every band and price on the card. The core trade-off: margin rises to the right, take-up falls.\nThe circled points are not at the top (highest margin) or at the right (highest take-up). They sit where margin times take-up is biggest, and that’s a different place for every band.",
+    "crumbs": [
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>What a plan earns</span>"
+    ]
+  },
+  {
+    "objectID": "04-what-a-plan-earns.html#the-part-that-makes-this-lending",
+    "href": "04-what-a-plan-earns.html#the-part-that-makes-this-lending",
+    "title": "4  What a plan earns",
+    "section": "4.2 The part that makes this lending",
+    "text": "4.2 The part that makes this lending\nRaising the price doesn’t just reduce volume. It changes who accepts.\nThe shoppers who leave first are those who have better rates elsewhere — the ones with better credit. The ones who stay have nowhere else to go. So expected loss is not fixed for a band. It depends on the price being offered.\nThis is adverse selection (Akerlof 1970). In credit, this drives credit rationing: above a certain price, lenders stop lending entirely. The price high enough to compensate for the risk attracts only the riskiest borrowers (Stiglitz and Weiss 1981).\n\\[\n\\text{loss}_b(r) = \\text{loss}_b \\cdot \\bigl(1 + \\kappa \\cdot \\hat{r}^2 \\bigr),\n\\qquad \\hat{r} = \\frac{r - r_{\\text{lo}}}{r_{\\text{hi}} - r_{\\text{lo}}}\n\\]\nwith \\(\\kappa\\) = 0.7. The square means: the pool quality drops slowly while your price is still competitive, then drops faster once other lenders offer better rates.\n\n\n\n\n\n\n\n\nFigure 4.2: Same band, priced two ways. Ignoring selection makes high prices look better than they are.\n\n\n\n\n\nAbove a certain point, raising the price makes the pool worse faster than it increases margin. You cannot price your way out of risk. A provider that ignored this would misprice 6 of 12 bands and lose €0.08 per checkout. That’s a small number in this market because shopper demand is price-sensitive, not because the selection effect is weak.",
+    "crumbs": [
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>What a plan earns</span>"
+    ]
+  },
+  {
+    "objectID": "04-what-a-plan-earns.html#what-one-price-costs",
+    "href": "04-what-a-plan-earns.html#what-one-price-costs",
+    "title": "4  What a plan earns",
+    "section": "4.3 What one price costs",
+    "text": "4.3 What one price costs\nA provider with no risk-based pricing offers the same price to everyone. The best single price here is 25.0%.\n\n\n\n\n\n\n\n\nFigure 4.3: Margin lost per checkout by offering one price to every band.\n\n\n\n\n\n€2.50 per checkout — that’s 15% of the available margin. Over a campaign of 3,000 checkouts, this totals €7 504.\nThe question is: how much of this can a pricing rule capture before the campaign ends, and how much does it spend learning?\nRuns from 04-what-a-plan-earns.qmd; shared code in R/.\n\n\n\n\nAkerlof, George A. 1970. “The Market for ‘Lemons’: Quality Uncertainty and the Market Mechanism.” The Quarterly Journal of Economics 84 (3): 488–500.\n\n\nStiglitz, Joseph E., and Andrew Weiss. 1981. “Credit Rationing in Markets with Imperfect Information.” The American Economic Review 71 (3): 393–410.",
+    "crumbs": [
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>What a plan earns</span>"
+    ]
+  },
+  {
+    "objectID": "05-how-the-rule-works.html",
+    "href": "05-how-the-rule-works.html",
+    "title": "5  How the pricing rule works",
+    "section": "",
+    "text": "5.1 What there is to learn\nThe provider can calculate the margin on every price for every band using numbers it already has. But it does not know the take-up. There is one take-up rate for every (band, price) pair:\nThat is one number. It is fixed and unknown. There are 12 bands times 21 prices, so 252 numbers to learn.\nFor each one, the rule tracks a Beta distribution — this stores what it believes about that take-up rate. Beta(1, 1) means “no idea” (a flat line). Beta(30, 56) means “probably around 35%” (a narrow peak). The true rate is never seen directly — only the outcomes of individual checkouts.",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>How the pricing rule works</span>"
+    ]
+  },
+  {
+    "objectID": "05-how-the-rule-works.html#what-there-is-to-learn",
+    "href": "05-how-the-rule-works.html#what-there-is-to-learn",
+    "title": "5  How the pricing rule works",
+    "section": "",
+    "text": "Of the shoppers in band 9 who are offered 24.0%, what share take the plan?",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>How the pricing rule works</span>"
+    ]
+  },
+  {
+    "objectID": "05-how-the-rule-works.html#what-one-bandit-is",
+    "href": "05-how-the-rule-works.html#what-one-bandit-is",
+    "title": "5  How the pricing rule works",
+    "section": "5.2 What one bandit is",
+    "text": "5.2 What one bandit is\nA bandit here is the pricing rule for one band. When a checkout arrives in that band, the bandit picks which price to offer. Each bandit knows only about its own band’s 21 prices.\n\n\n\n\n\n\n\nIn this book\nIn a provider\n\n\n\n\none bandit\none analyst, who owns one band and sees only that band’s results\n\n\none price for everybody\nno analysts; one price is posted for everybody\n\n\none bandit per band\n12 analysts who never speak to each other\n\n\nshared prior across bands\nthe same analysts, comparing notes every 50 checkouts\n\n\n\nSo 12 bandits is not 12 competing systems. It’s one pricing system with 12 separate parts. The key question is: can those parts share information?\n\n\n\n\n\n\nThe same idea in technical terms\n\n\n\n\n\nA checkout arrives with a band (from the scorecard). The rule picks a price. The band is context: it’s observed but not chosen. The price is the arm: it’s the thing being chosen. So this is a contextual bandit where the context is one of 12 bands.\nA contextual bandit over a discrete context space, with nothing shared between contexts, is one independent 21-armed bandit per context. That is the rule called “one bandit per band” here, and the two descriptions are the same object.",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>How the pricing rule works</span>"
+    ]
+  },
+  {
+    "objectID": "05-how-the-rule-works.html#one-checkout-from-start-to-finish",
+    "href": "05-how-the-rule-works.html#one-checkout-from-start-to-finish",
+    "title": "5  How the pricing rule works",
+    "section": "5.3 One checkout, from start to finish",
+    "text": "5.3 One checkout, from start to finish\nA checkout arrives. The shopper is in band 9 — that comes from the scorecard, before pricing starts. The rule now picks one of 21 prices.\nStep 1: look up what is known. Band 9 has an expected loss of 8.0% and funding costs 8.0%, so it breaks even at 16.0%. Margin follows for every price on the card. None of it is learned.\nStep 2: draw one take-up rate per price, from that price’s Beta. This is the only random step and it is what makes the rule explore. Drawing from the posterior and acting on the draw is Thompson sampling (Thompson 1933); Russo et al. (2018) is the standard modern treatment43qreatmentreatment and Chapelle and Li (2011) the empirical one empirical one. A price this band has rarely been offeredffere has a wide belief, so now and then it draws high and gets tried.\nStep 3: multiply, and offer the winner.\n\n\n\n\nTable 5.1: Band 9, one draw. Margin is known. Take-up is sampled from the rule’s current belief. Prices below break-even are left out — they lose money, so they can’t win.\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nPrice\nMargin if taken\nBelief\nDrawn take-up\nDrawn value\n\n\n\n\n\n17.0%\n€1.59\nBeta(1, 1)\n0.58\n€0.93\n\n\n\n18.0%\n€6.32\nBeta(1, 1)\n0.03\n€0.18\n\n\n\n19.0%\n€10.88\nBeta(1, 1)\n0.04\n€0.41\n\n\n\n20.0%\n€15.28\nBeta(1, 1)\n0.29\n€4.36\n\n\n\n21.0%\n€19.51\nBeta(1, 1)\n0.49\n€9.63\n\n\n\n22.0%\n€23.56\nBeta(1, 1)\n0.35\n€8.27\n\n\n\n23.0%\n€27.45\nBeta(1, 2)\n0.35\n€9.59\n\n\n\n24.0%\n€31.17\nBeta(1, 2)\n0.32\n€10.01\n\n\n\n25.0%\n€34.72\nBeta(2, 2)\n0.55\n€19.01\n\n\n\n26.0%\n€38.10\nBeta(2, 2)\n0.80\n€30.54\n\n\n\n27.0%\n€41.31\nBeta(2, 2)\n0.49\n€20.14\n\n\n\n28.0%\n€44.36\nBeta(1, 2)\n0.37\n€16.40\n\n\n\n29.0%\n€47.23\nBeta(5, 5)\n0.45\n€21.23\n\n\n\n30.0%\n€49.94\nBeta(3, 4)\n0.77\n€38.28\n&lt;- offered\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nFigure 5.1: One point per price. Horizontal: true value. Vertical: what the rule drew this time.\n\n\n\n\n\nEvery point is a price. Its position across the chart is fixed — that’s what the price is really worth. Its position up the chart is one random draw from the rule’s current belief, and would be different on the next checkout.\nThe rule picks the highest point, not the rightmost one. Here those are different prices: it quoted 30.0% while 28.0% was actually better.\nPoints far above the diagonal are prices the rule overestimates. They get tried because of that overestimation. This is not a bug — it’s how exploration works. Prices that haven’t been tested much have uncertain beliefs. Uncertain beliefs sometimes draw high values, and that’s how they earn a test. Over time, as more data arrives, the points move toward the diagonal. Prices that turn out to be bad stop getting chosen.\nThe rule offers 30.0%. The shopper either takes the plan or doesn’t. That outcome updates just one Beta distribution: the one for the offered price in band 9. The other 251 beliefs stay the same.\nThen the next checkout arrives.",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>How the pricing rule works</span>"
+    ]
+  },
+  {
+    "objectID": "05-how-the-rule-works.html#what-the-rule-tries-to-maximize",
+    "href": "05-how-the-rule-works.html#what-the-rule-tries-to-maximize",
+    "title": "5  How the pricing rule works",
+    "section": "5.4 What the rule tries to maximize",
+    "text": "5.4 What the rule tries to maximize\nMargin is the profit if the shopper takes the plan. But most checkouts don’t become plans. So the rule doesn’t maximize margin directly. Instead, it maximizes:\n\\[\n\\text{value per checkout} = \\underbrace{P(\\text{takes it})}_{\\text{unknown, sampled}} \\times \\underbrace{\\text{margin}}_{\\text{known}}\n\\]\nHere is band 9 with the truth filled in, which no rule ever sees:\n\n\n\n\nTable 5.2: Band 9 with true take-up rates. This is what the rule is trying to discover.\n\n\n\n\n\n\nPrice\nMargin if taken\nTrue take-up\nValue per checkout\n\n\n\n\n\n17.0%\n€1.59\n0.70\n€1.11\n\n\n\n18.0%\n€6.32\n0.67\n€4.26\n\n\n\n19.0%\n€10.88\n0.65\n€7.06\n\n\n\n20.0%\n€15.28\n0.62\n€9.51\n\n\n\n21.0%\n€19.51\n0.60\n€11.61\n\n\n\n22.0%\n€23.56\n0.57\n€13.38\n\n\n\n23.0%\n€27.45\n0.54\n€14.82\n\n\n\n24.0%\n€31.17\n0.51\n€15.96\n\n\n\n25.0%\n€34.72\n0.48\n€16.80\n\n\n\n26.0%\n€38.10\n0.46\n€17.36\n\n\n\n27.0%\n€41.31\n0.43\n€17.68\n\n\n\n28.0%\n€44.36\n0.40\n€17.77\n&lt;- best\n\n\n29.0%\n€47.23\n0.37\n€17.66\n\n\n\n30.0%\n€49.94\n0.35\n€17.37\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nFigure 5.2: One point per price. The best one is neither the most accepted nor the most profitable per plan.\n\n\n\n\n\nStart at the bottom right: the cheapest price is accepted by 70% of shoppers and earns €1.59 per plan. Moving up and left, fewer shoppers accept but margin increases. The bubbles (showing total value) grow, reach a peak, then shrink.\nThe ringed point is not at the top (highest margin) or at the right (highest take-up). It’s where margin times take-up is biggest. That sweet spot is different for every band. This is why one price for everybody leaves money on the table, and why the rule needs to search.\nThe highest price earns €49.94 per plan, but only 35% of shoppers accept it. The best price for band 9 is 28.0%, worth €17.77 per checkout.",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>How the pricing rule works</span>"
+    ]
+  },
+  {
+    "objectID": "05-how-the-rule-works.html#what-the-beliefs-look-like-before-and-after",
+    "href": "05-how-the-rule-works.html#what-the-beliefs-look-like-before-and-after",
+    "title": "5  How the pricing rule works",
+    "section": "5.5 What the beliefs look like, before and after",
+    "text": "5.5 What the beliefs look like, before and after\nAt the start every belief is Beta(1, 1). After a campaign the rule knows a lot about the prices it kept quoting, and still almost nothing about the ones it dropped early.\n\n\n\n\n\n\n\n\nFigure 5.3: One band’s beliefs about five prices, at the start and at the end of a campaign. Dashed lines are the truth.\n\n\n\n\n\nThe narrow curves are prices the rule kept using. The flat ones are prices it tried a few times and then abandoned. It never learns much about those. This is by design: the rule focuses its efforts on prices that might be good, not on proving that bad prices are bad.",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>How the pricing rule works</span>"
+    ]
+  },
+  {
+    "objectID": "05-how-the-rule-works.html#what-that-looks-like-over-a-campaign",
+    "href": "05-how-the-rule-works.html#what-that-looks-like-over-a-campaign",
+    "title": "5  How the pricing rule works",
+    "section": "5.6 What that looks like over a campaign",
+    "text": "5.6 What that looks like over a campaign\n\n\n\n\n\n\n\n\nFigure 5.4: Every price quoted to one band over a campaign. Each dot is one checkout.\n\n\n\n\n\nAt first, the quotes are scattered across the card. Later they cluster near the dashed line (the best price), but never collapse completely onto it. The rule keeps exploring to make sure nothing has changed.",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>How the pricing rule works</span>"
+    ]
+  },
+  {
+    "objectID": "05-how-the-rule-works.html#where-the-checkouts-go",
+    "href": "05-how-the-rule-works.html#where-the-checkouts-go",
+    "title": "5  How the pricing rule works",
+    "section": "5.7 Where the checkouts go",
+    "text": "5.7 Where the checkouts go\nThere is one unknown for every (band, price) pair, so 12 bands times 21 prices is 252 of them. A campaign of 3,000 checkouts gives 12 observations each if they were spread evenly.\nThey are not spread evenly. The rule rarely tests prices it believes are bad. Prices below a band’s break-even are never tested at all, because they lose money.\n\n\n\n\n\n\n\n\nFigure 5.5: Where the checkouts went. Each tile is one (band, price) pair; the outline marks that band’s best price.\n\n\n\n\n\nThe quotes concentrate along a diagonal. Weak bands get priced high (they need the margin). Strong bands get priced low (or shoppers walk away). The rule discovers this pattern on its own. The next chapters ask: what did that learning cost?",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>How the pricing rule works</span>"
+    ]
+  },
+  {
+    "objectID": "05-how-the-rule-works.html#what-is-left-to-decide",
+    "href": "05-how-the-rule-works.html#what-is-left-to-decide",
+    "title": "5  How the pricing rule works",
+    "section": "5.8 What is left to decide",
+    "text": "5.8 What is left to decide\nThat is the whole rule. It quotes, it records, and the next checkout arrives.\nOne question remains: where does a band’s beliefs start on its first checkout? Chapter 6 answers this, and the rest of the book shows what it’s worth.\nRuns from 05-how-the-rule-works.qmd; shared code in R/.\n\n\n\n\nChapelle, Olivier, and Lihong Li. 2011. “An Empirical Evaluation of Thompson Sampling.” In Advances in Neural Information Processing Systems.\n\n\nRusso, Daniel, Benjamin Van Roy, Abbas Kazerouni, Ian Osband, and Zheng Wen. 2018. “A Tutorial on Thompson Sampling.” Foundations and Trends in Machine Learning 11 (1): 1–96.\n\n\nThompson, William R. 1933. “On the Likelihood That One Unknown Probability Exceeds Another in View of the Evidence of Two Samples.” Biometrika 25 (3–4): 285–94.",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>How the pricing rule works</span>"
+    ]
+  },
+  {
+    "objectID": "06-the-shared-prior.html",
+    "href": "06-the-shared-prior.html",
+    "title": "6  The shared prior",
+    "section": "",
+    "text": "6.1 The mechanism\nChapter 5 described a rule that learns each band separately. This chapter changes one thing: where a band’s initial belief comes from.\nFor one price on the card, look at the bands that have quoted it enough times for their take-up rates to be meaningful. Calculate the mean and variance of those rates across bands, then find the Beta distribution that matches them:\n\\[\n\\phi = \\frac{m(1-m)}{v} - 1, \\qquad \\alpha = m\\phi, \\qquad \\beta = (1-m)\\phi\n\\]\nThat Beta becomes the starting point (prior) every band uses for that price. A band’s belief is then \\(\\text{Beta}(\\alpha + \\text{taken},\\ \\beta + \\text{declined})\\): a band with no history starts from what other bands have learned. A band with lots of data overwhelms the prior and follows its own experience.\nStatisticians call this borrowing strength. It’s empirical Bayes using method of moments (Robbins 1956; Efron and Morris 1973). Casella (1985) gives a short introduction and Gelman et al. (2013) covers the Beta-Binomial case in detail. The implementation is twenty lines in R/policies.R, recomputed every 50 checkouts, with four safety checks.\nThe last one is more important than it sounds. Without it, an early coincidence becomes unshakeable, and every other band inherits that conviction.\nSharing priors across bandits isn’t new. Kveton et al. (2021) and Hong et al. (2022) learn priors across related bandit problems and prove regret bounds. Gentile, Li, and Zappella (2014) groups arms instead. This analysis adds the empirical question: under what conditions does borrowing stop helping? That’s chapter 8.",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>The shared prior</span>"
+    ]
+  },
+  {
+    "objectID": "06-the-shared-prior.html#the-mechanism",
+    "href": "06-the-shared-prior.html#the-mechanism",
+    "title": "6  The shared prior",
+    "section": "",
+    "text": "Guard\nWhy\n\n\n\n\na band needs 5 quotes before it contributes\none or two outcomes don’t make a rate\n\n\na price needs 3 contributing bands\nmean and variance need multiple data points\n\n\nthe spread must fit a Beta\n\\(v &lt; m(1-m)\\), or the math has no solution\n\n\nthe concentration is capped\notherwise three bands that agree early create an unshakeable prior",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>The shared prior</span>"
+    ]
+  },
+  {
+    "objectID": "06-the-shared-prior.html#what-it-does-to-a-belief",
+    "href": "06-the-shared-prior.html#what-it-does-to-a-belief",
+    "title": "6  The shared prior",
+    "section": "6.2 What it does to a belief",
+    "text": "6.2 What it does to a belief\n\n\n\n\n\n\n\n\nFigure 6.1: What one band believed about one price, early and late, under both rules.\n\n\n\n\n\nThe independent belief is still almost flat — this band has barely been quoted. The shared belief is already narrow and close to the truth. Not because it learned faster, but because it started from what other bands already knew.",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>The shared prior</span>"
+    ]
+  },
+  {
+    "objectID": "06-the-shared-prior.html#what-it-does-across-all-bands-at-once",
+    "href": "06-the-shared-prior.html#what-it-does-across-all-bands-at-once",
+    "title": "6  The shared prior",
+    "section": "6.3 What it does across all bands at once",
+    "text": "6.3 What it does across all bands at once\n\n\n\n\n\n\n\n\nFigure 6.2: One price on the card. What each band had seen, against what each rule believes.\n\n\n\n\n\nThe independent rule sits close to the dashed line: it believes exactly what it has seen, no matter how little. The shared prior pulls beliefs toward the middle, pulling hardest for bands with the fewest quotes. That’s the whole mechanism in one picture — and also the risk. A band that’s truly different gets pulled away from its own truth.",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>The shared prior</span>"
+    ]
+  },
+  {
+    "objectID": "06-the-shared-prior.html#is-the-prior-any-good",
+    "href": "06-the-shared-prior.html#is-the-prior-any-good",
+    "title": "6  The shared prior",
+    "section": "6.4 Is the prior any good?",
+    "text": "6.4 Is the prior any good?\nThe prior above is estimated from what the bands have seen — the same thin data everything else uses. This raises a key question: when borrowing fails, is borrowing itself a bad idea, or is our estimate of what to borrow just poor?\nThese look identical from outside. To separate them, use a control impossible in practice: give the rule the true prior (computed from the market’s real take-up rates) and never update it.\n\n\n\n\n\n\n\n\nFigure 6.3: The estimated prior vs. the true prior. Anything between the two lines is the cost of estimation error.\n\n\n\n\n\nThe two lines tell opposite stories. The gap between them is everything.\nBorrowing itself gets more valuable as data gets thinner. Given the true prior, a band with only 10 checkouts saves 14.3% — far more than at 6 bands, where each band has enough data that the prior barely helps.\nEstimating the prior gets less reliable at exactly the same rate. Beyond 96 bands, the estimated prior is worse than not borrowing at all.\nSo the failure at fine grids (chapter 8 has the details) is not evidence against borrowing itself. It’s evidence against this estimation method. Method of moments on a handful of bands is a weak estimator. It fails before the idea does.",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>The shared prior</span>"
+    ]
+  },
+  {
+    "objectID": "06-the-shared-prior.html#what-is-and-is-not-borrowed",
+    "href": "06-the-shared-prior.html#what-is-and-is-not-borrowed",
+    "title": "6  The shared prior",
+    "section": "6.5 What is and is not borrowed",
+    "text": "6.5 What is and is not borrowed\n\nAcross bands, within one price. What band 10 learned at 24.0% says nothing about 25.0%. Those are separate unknowns.\nNever about margin. Contribution was always known.\nOnly until the band knows better. Once a band’s own data reaches hundreds of observations, a prior worth a few dozen stops mattering. The two rules converge.\n\nThe last point explains why borrowing helps early but not late — and in chapter 8, why it helps with a dozen bands but not with three.\nRuns from 06-the-shared-prior.qmd; shared code in R/.\n\n\n\n\nCasella, George. 1985. “An Introduction to Empirical Bayes Data Analysis.” The American Statistician 39 (2): 83–87.\n\n\nEfron, Bradley, and Carl Morris. 1973. “Stein’s Estimation Rule and Its Competitors—an Empirical Bayes Approach.” Journal of the American Statistical Association 68 (341): 117–30.\n\n\nGelman, Andrew, John B. Carlin, Hal S. Stern, David B. Dunson, Aki Vehtari, and Donald B. Rubin. 2013. Bayesian Data Analysis. 3rd ed. CRC Press.\n\n\nGentile, Claudio, Shuai Li, and Giovanni Zappella. 2014. “Online Clustering of Bandits.” In Proceedings of the 31st International Conference on Machine Learning.\n\n\nHong, Joey, Branislav Kveton, Manzil Zaheer, and Mohammad Ghavamzadeh. 2022. “Hierarchical Bayesian Bandits.” In Proceedings of the 25th International Conference on Artificial Intelligence and Statistics.\n\n\nKveton, Branislav, Mikhail Konobeev, Manzil Zaheer, Chih-Wei Hsu, Martin Mladenov, Craig Boutilier, and Csaba Szepesvári. 2021. “Meta-Thompson Sampling.” In Proceedings of the 38th International Conference on Machine Learning.\n\n\nRobbins, Herbert. 1956. “An Empirical Bayes Approach to Statistics.” In Proceedings of the Third Berkeley Symposium on Mathematical Statistics and Probability, 1:157–63.",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>The shared prior</span>"
+    ]
+  },
+  {
+    "objectID": "07-what-borrowing-buys.html",
+    "href": "07-what-borrowing-buys.html",
+    "title": "7  What borrowing buys",
+    "section": "",
+    "text": "7.1 Something worth four times more\nThe campaign had €50 909 of margin available. Of that:\nSo borrowing closes 0.7 percentage points of the gap. Put differently, it removes 5.8% of what the independent rule was losing.\nThe difference is measured. Its standard error is 0.9% on that 5.8%, putting it 6.2 standard errors from zero.\nThe shaded ranges overlap throughout the campaign. A single A/B test between the two rules wouldn’t detect this difference.\nBefore deciding a shared prior is the answer to thin data, consider what else is available. The rules so far hold 21 independent beliefs per band and learn each price as if the others said nothing about it. But take-up falls as price rises — in every band, always. None of them know this.\nA rule that knows this fits a two-parameter demand curve per band and samples from the uncertainty in its coefficients. That’s 24 unknowns instead of 252.\nFigure 7.3: The two learning rules vs. one that uses the structure of demand.\nSharing a prior removes 5.8% of what the independent rule loses. Fitting a demand curve removes 22.9% — about four times as much. It needs no sharing between bands at all.\nSo don’t reach for a shared prior first. Use the structure you already know about demand. That comes first, by a large margin. Worth stating plainly, because the rest of this analysis focuses on the second-best option.",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>What borrowing buys</span>"
+    ]
+  },
+  {
+    "objectID": "07-what-borrowing-buys.html#something-worth-four-times-more",
+    "href": "07-what-borrowing-buys.html#something-worth-four-times-more",
+    "title": "7  What borrowing buys",
+    "section": "",
+    "text": "7.1.1 Why that number is too optimistic\nThe market in R/market.R generates take-up from a logistic curve. The rule above fits a logistic curve. It’s estimating the exact model that generated the data — a situation no real system is ever in.\nSo 22.9% is an upper bound, reachable only with perfect model specification. How much survives misspecification isn’t measured here — it can’t be in a simulator whose demand shape matches what the model assumes. Testing this properly needs a market with non-logistic demand, which is more work than this pilot covers.\nWhat the comparison does establish is the ordering, and that’s clear: structure first, borrowing second.",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>What borrowing buys</span>"
+    ]
+  },
+  {
+    "objectID": "07-what-borrowing-buys.html#is-it-worth-the-complexity",
+    "href": "07-what-borrowing-buys.html#is-it-worth-the-complexity",
+    "title": "7  What borrowing buys",
+    "section": "7.2 Is it worth the complexity",
+    "text": "7.2 Is it worth the complexity\nThat’s a question about portfolio size, not statistics. A provider handling a million checkouts a year at this margin would keep €115 241 annually that the independent rule loses.\nThe rest of the book explores when that number is larger, when it’s smaller, and when it disappears completely.\nRuns from 07-what-borrowing-buys.qmd; shared code in R/.",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>What borrowing buys</span>"
+    ]
+  },
+  {
+    "objectID": "08-how-finely-to-cut-the-card.html",
+    "href": "08-how-finely-to-cut-the-card.html",
+    "title": "8  How finely to cut the card",
+    "section": "",
+    "text": "8.1 The coarse end: nothing left to borrow\nA band is one group of shoppers: one bandit, one analyst. A provider chooses how many to use, and the number grows faster than it seems. Six risk bands means one grid. Six bands times four merchant categories means twenty-four bands. Add three basket-size splits and you have seventy-two.\nThe traffic doesn’t grow with the grid. The same 3,000 checkouts are divided more ways, so each band has less of its own data.\nThis chapter runs the same campaign on grids from 2 to 288 bands. For each one: how much does the provider save by letting bands share what they’ve learned, instead of learning separately?\nBorrowing measurably saves money for grids of 4 to 72 bands — from 7.1% at its best down to 1.1% at the far end. Then it keeps falling, past zero. From 144 bands onwards it costs money, reaching 3.7% at 288 bands.\nWhere exactly the maximum sits isn’t a finding: the highest point is 7.1% at 4 bands, with standard error 1.6%, and neighbouring points are within two standard errors. What’s measured is the range and the sign change at the end.\nBoth lines climb, which is the cost of the grid itself: more bands means more unknowns from the same amount of data. The hump in the figure above isn’t about either line — it’s about the shaded gap between them, which is widest in the middle.\nAt 2 bands there’s no saving at all, and the reason is mechanical: the prior needs three bands with data before it will estimate anything. With two bands it never runs, so the two rules are identical. At 3 bands it runs but has almost nothing to work with, and each band already has 1000 checkouts of its own — enough to overwhelm the prior.",
+    "crumbs": [
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>How finely to cut the card</span>"
+    ]
+  },
+  {
+    "objectID": "08-how-finely-to-cut-the-card.html#the-fine-end-borrowing-starts-to-cost",
+    "href": "08-how-finely-to-cut-the-card.html#the-fine-end-borrowing-starts-to-cost",
+    "title": "8  How finely to cut the card",
+    "section": "8.2 The fine end: borrowing starts to cost",
+    "text": "8.2 The fine end: borrowing starts to cost\nPast 144 bands the saving isn’t just small — it’s negative: -0.3% at 96 bands and -3.7% at 288, where a band sees only 10 checkouts in the whole campaign. The standard errors here are a few tenths of a point, so the sign is measured.\nThe guards now bite from the other side. A band needs five quotes at a price before it can contribute to the prior for that price. With 21 prices on the card, most bands never reach five quotes at more than two or three prices. The prior for each price ends up estimated from whichever handful of bands happened to get traffic there, and then every other band gets pulled toward it.\nThe shared prior isn’t free information. It’s estimated from the same thin data as everything else. When that estimate is poor, borrowing spreads the error instead of the evidence.",
+    "crumbs": [
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>How finely to cut the card</span>"
+    ]
+  },
+  {
+    "objectID": "08-how-finely-to-cut-the-card.html#what-this-means-for-a-card",
+    "href": "08-how-finely-to-cut-the-card.html#what-this-means-for-a-card",
+    "title": "8  How finely to cut the card",
+    "section": "8.3 What this means for a card",
+    "text": "8.3 What this means for a card\nThis estimator helps between roughly 42 and 750 checkouts per band. Below that it’s worse than not borrowing at all.\nThe usual argument runs the other way. “We have many bands and little data, so we should pool” is only half the story. The other half is whether enough bands have enough data for the prior to be estimated. Past about 72 bands in this market, a provider using this estimator makes things worse — even though the true population prior would have helped more than ever.\nThe practical takeaway isn’t “don’t pool on a fine grid”. It’s “don’t pool on a fine grid with this estimator”. The fix is a better estimator, not no pooling.\nRuns from 08-how-finely-to-cut-the-card.qmd; shared code in R/.",
+    "crumbs": [
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>How finely to cut the card</span>"
+    ]
+  },
+  {
+    "objectID": "09-when-the-market-moves.html",
+    "href": "09-when-the-market-moves.html",
+    "title": "9  When the market moves",
+    "section": "",
+    "text": "9.1 A measure that survives a shock\nNothing before this chapter moves. Real markets move all the time, so the pilot has to test which kind of movement matters.\nHalfway through the campaign, at checkout 1,500, one of two things happens:\nBoth move the best price: 11 of 12 bands in the first case, 10 of 12 in the second. The two events look similar. Their consequences aren’t.\nMargin lost can’t be compared across the break. After competitors reprice there’s simply less margin available, so a rule that stood still would appear to improve. The measure used here is instead the share of available margin captured — contribution earned divided by the contribution the best rate would have earned, in the market as it is now. A rule that adapts perfectly sits at 1 in both regimes.\nFigure 9.1: Share of available margin captured, in blocks of 250 checkouts. The shock lands at 1,500.",
+    "crumbs": [
+      "<span class='chapter-number'>9</span>  <span class='chapter-title'>When the market moves</span>"
+    ]
+  },
+  {
+    "objectID": "09-when-the-market-moves.html#the-funding-shock-costs-nothing",
+    "href": "09-when-the-market-moves.html#the-funding-shock-costs-nothing",
+    "title": "9  When the market moves",
+    "section": "9.2 The funding shock costs nothing",
+    "text": "9.2 The funding shock costs nothing\nCapture goes from 89.0% before the shock to 89.9% right after, and 90.5% by the end. It doesn’t dip. It keeps improving on its own trend.\nThe reason is that this shock changes only what the rule was told. Margin is computed from the card, the cost of money and the band’s expected loss, and all three are known the moment they change. Everything the rule learned from 1,500 checkouts is still correct. It reprices on the next checkout, for free, without learning anything new.",
+    "crumbs": [
+      "<span class='chapter-number'>9</span>  <span class='chapter-title'>When the market moves</span>"
+    ]
+  },
+  {
+    "objectID": "09-when-the-market-moves.html#the-demand-shock-never-recovers",
+    "href": "09-when-the-market-moves.html#the-demand-shock-never-recovers",
+    "title": "9  When the market moves",
+    "section": "9.3 The demand shock never recovers",
+    "text": "9.3 The demand shock never recovers\nCapture falls from 89.0% to 85.8%, and it’s still 85.6% at the end of the campaign, 1,500 checkouts later.\nThis shock hits the learned part. Every take-up rate the rule holds was measured in a market that no longer exists, and neither rule knows that. Both keep adding to their counts: a belief built on 200 old observations and 20 new ones is still mostly a description of the old market.\nBorrowing doesn’t rescue it either. The shared prior keeps roughly the advantage it had before the shock, because the prior is estimated from the same stale counts as everything else. The empirical Bayes step has no notion of time in it.",
+    "crumbs": [
+      "<span class='chapter-number'>9</span>  <span class='chapter-title'>When the market moves</span>"
+    ]
+  },
+  {
+    "objectID": "09-when-the-market-moves.html#what-this-identifies",
+    "href": "09-when-the-market-moves.html#what-this-identifies",
+    "title": "9  When the market moves",
+    "section": "9.4 What this identifies",
+    "text": "9.4 What this identifies\nWhat’s missing from both rules is forgetting: discounting old observations, keeping a sliding window, or detecting the break and resetting. All three are studied (Garivier and Moulines 2011; Besbes, Gur, and Zeevi 2014). None are in this pilot, and adding one is the obvious next question.\nThis also limits the earlier chapters. Everything measured earlier assumes a market that stands still. On a portfolio where a competitor undercuts twice a year, the loss from not noticing the change is larger than the 5.8% borrowing saves.",
+    "crumbs": [
+      "<span class='chapter-number'>9</span>  <span class='chapter-title'>When the market moves</span>"
+    ]
+  },
+  {
+    "objectID": "09-when-the-market-moves.html#and-if-the-price-only-moved-once-a-day",
+    "href": "09-when-the-market-moves.html#and-if-the-price-only-moved-once-a-day",
+    "title": "9  When the market moves",
+    "section": "9.5 And if the price only moved once a day",
+    "text": "9.5 And if the price only moved once a day\nEverything above re-decides at every checkout. A provider that revised its grid on a schedule would collect results and change prices only when the batch closed. That’s closer to how pricing actually runs, and it’s been analyzed as its own problem (Perchet et al. 2016), so it’s worth knowing what it costs here.\n\n\n\n\n\n\n\n\nFigure 9.2: The same campaign with the decision batched. A batch of 1,000 means the grid is revised once per third of the campaign.\n\n\n\n\n\n\n\n\n\nTable 9.1: Money shown is margin lost over one campaign.\n\n\n\n\n\n\n\n\n\n\n\n\n\nCheckouts between decisions\nOne bandit per band\nShared prior\nSaved by borrowing\nSE\n\n\n\n\n1\n5914\n5569\n5.8%\n0.9%\n\n\n25\n5900\n5662\n4.0%\n1.0%\n\n\n100\n5928\n5535\n6.6%\n0.9%\n\n\n250\n5829\n5540\n4.9%\n1.0%\n\n\n500\n5930\n5674\n4.3%\n1.1%\n\n\n1000\n6140\n6088\n0.8%\n0.6%\n\n\n\n\n\n\n\n\nThe independent rule barely notices. Batching delays what it knows, but a bandit that’s exploring anyway loses little by exploring on slightly older data.\nThe shared prior loses most of its advantage: from 5.8% at every checkout to 0.8% at one decision per 1,000. The reason is that borrowing is a cold-start mechanism, and a batch is a cold start that everybody serves together: by the time the first batch closes, every band has its own data and there’s much less left to borrow.\nThis limits everything measured earlier. A shared prior is worth most where decisions are fastest — an automated checkout rather than a monthly pricing review. A provider revising its grid quarterly shouldn’t expect these numbers.\nRuns from 09-when-the-market-moves.qmd; shared code in R/.\n\n\n\n\nBesbes, Omar, Yonatan Gur, and Assaf Zeevi. 2014. “Stochastic Multi-Armed-Bandit Problem with Non-Stationary Rewards.” In Advances in Neural Information Processing Systems.\n\n\nGarivier, Aurélien, and Eric Moulines. 2011. “On Upper-Confidence Bound Policies for Switching Bandit Problems.” In Algorithmic Learning Theory, 174–88.\n\n\nPerchet, Vianney, Philippe Rigollet, Sylvain Chassang, and Erik Snowberg. 2016. “Batched Bandit Problems.” The Annals of Statistics 44 (2): 660–81.",
+    "crumbs": [
+      "<span class='chapter-number'>9</span>  <span class='chapter-title'>When the market moves</span>"
+    ]
+  },
+  {
+    "objectID": "10-what-came-out-of-it.html",
+    "href": "10-what-came-out-of-it.html",
+    "title": "10  What came out of it",
+    "section": "",
+    "text": "10.1 Borrowing works, but by less than it’s usually sold for\nOn the grid used through most of this analysis, a shared prior across bands saves 5.8% of the margin an independent bandit loses, with a standard error of 0.9%. That’s 6.2 standard errors from zero, so it’s measured. In money, €346 on a campaign of 3,000 checkouts out of €50 909 available.\nIt’s also small enough that a single A/B test between the two rules would miss it. Anyone comparing them once, on one campaign, would learn nothing.",
+    "crumbs": [
+      "<span class='chapter-number'>10</span>  <span class='chapter-title'>What came out of it</span>"
+    ]
+  },
+  {
+    "objectID": "10-what-came-out-of-it.html#the-method-fails-on-a-fine-grid.-the-idea-doesnt.",
+    "href": "10-what-came-out-of-it.html#the-method-fails-on-a-fine-grid.-the-idea-doesnt.",
+    "title": "10  What came out of it",
+    "section": "10.2 The method fails on a fine grid. The idea doesn’t.",
+    "text": "10.2 The method fails on a fine grid. The idea doesn’t.\nThis is the finding to be careful about, because the obvious reading of it is wrong.\nSweeping grids from 2 to 288 bands, the shared prior helps in the middle and costs money at the fine end — down to -3.6% at 288 bands, measured. Read alone, that says: don’t pool when the grid is fine.\n\n\n\n\nTable 10.1\n\n\n\n\n\n\nBands\nCheckouts each\nBorrowing\n\n\n\n\n2\n1500\n0.0% (no measurable difference)\n\n\n3\n1000\n1.1% (no measurable difference)\n\n\n4\n750\n7.2% (saves)\n\n\n8\n375\n4.1% (saves)\n\n\n24\n125\n4.8% (saves)\n\n\n48\n62\n3.2% (saves)\n\n\n72\n42\n1.4% (saves)\n\n\n96\n31\n-0.2% (no measurable difference)\n\n\n192\n16\n-3.3% (costs)\n\n\n288\n10\n-3.6% (costs)\n\n\n\n\n\n\n\n\nIt says the opposite. Run the same sweep against a control that is handed the true population prior instead of estimating one, and the control saves more as the grid gets finer — 14.3% at 288 bands, where the estimated version loses 3.6%.\nSo borrowing between bands becomes more valuable exactly as the data thins, which is what intuition says it should do. What breaks is the fitting of the prior from that same thin data. Method of moments on a handful of voting bands is a weak estimator and it fails well before the idea does.\nThe practical statement isn’t “don’t pool on a fine grid”. It’s “don’t pool with this estimator”. The fix is a better estimator.",
+    "crumbs": [
+      "<span class='chapter-number'>10</span>  <span class='chapter-title'>What came out of it</span>"
+    ]
+  },
+  {
+    "objectID": "10-what-came-out-of-it.html#only-one-kind-of-change-hurts",
+    "href": "10-what-came-out-of-it.html#only-one-kind-of-change-hurts",
+    "title": "10  What came out of it",
+    "section": "10.3 Only one kind of change hurts",
+    "text": "10.3 Only one kind of change hurts\nWhen the cost of money rises, the best price moves in most bands and neither rule loses anything. Nothing that was learned became wrong, only what was known.\nWhen a competitor undercuts, take-up falls at every price, and capture drops from 87% to 84% of available margin. Neither rule recovers before the campaign ends, because neither forgets. Borrowing doesn’t help here either: the prior is estimated from the same stale counts as everything else.\nSo non-stationarity isn’t one problem. It’s harmless where it touches what the rule was told, and unrecovered where it touches what the rule learned.",
+    "crumbs": [
+      "<span class='chapter-number'>10</span>  <span class='chapter-title'>What came out of it</span>"
+    ]
+  },
+  {
+    "objectID": "10-what-came-out-of-it.html#borrowing-is-worth-most-where-decisions-are-fastest",
+    "href": "10-what-came-out-of-it.html#borrowing-is-worth-most-where-decisions-are-fastest",
+    "title": "10  What came out of it",
+    "section": "10.4 Borrowing is worth most where decisions are fastest",
+    "text": "10.4 Borrowing is worth most where decisions are fastest\nWith the decision batched instead of made at every checkout:\n\n\n\nCheckouts between decisions\nBorrowing saves\n\n\n\n\n1\n6.5%\n\n\n100\n5.7%\n\n\n1,000\n2.7%\n\n\n\nA batch is a cold start that every band serves together. By the time the first batch closes, every band has its own data, and there’s much less left to borrow.",
+    "crumbs": [
+      "<span class='chapter-number'>10</span>  <span class='chapter-title'>What came out of it</span>"
+    ]
+  },
+  {
+    "objectID": "10-what-came-out-of-it.html#and-there-was-something-worth-four-times-more",
+    "href": "10-what-came-out-of-it.html#and-there-was-something-worth-four-times-more",
+    "title": "10  What came out of it",
+    "section": "10.5 And there was something worth four times more",
+    "text": "10.5 And there was something worth four times more\nThe rules compared here hold one belief per price and learn each separately, although take-up falls with price in every band. A rule that fits a two-parameter demand curve instead removes about four times as much of the margin lost as the shared prior does, and it shares nothing between bands at all.\nThe comparison flatters it: this market generates take-up from the same curve the rule fits. But the ordering isn’t in doubt, and it’s the finding a practitioner should act on first. Use the structure you already know about demand. Then consider borrowing.",
+    "crumbs": [
+      "<span class='chapter-number'>10</span>  <span class='chapter-title'>What came out of it</span>"
+    ]
+  },
+  {
+    "objectID": "10-what-came-out-of-it.html#all-of-it-in-one-picture",
+    "href": "10-what-came-out-of-it.html#all-of-it-in-one-picture",
+    "title": "10  What came out of it",
+    "section": "10.6 All of it in one picture",
+    "text": "10.6 All of it in one picture\n\n\n\n\n\n\n\n\nFigure 10.1: What borrowing saves under every condition tested. Bars are two standard errors.\n\n\n\n\n\n\nBorrow when the grid is in the middle range — roughly 8 to 48 bands here — and when prices can move at every checkout. That’s an automated checkout, not a monthly pricing review.\nDon’t expect it to scale with the grid. Past about 192 bands here, cutting the portfolio finer makes borrowing actively harmful.\nSolve forgetting before solving priors. A market that moves costs more than a prior saves.",
+    "crumbs": [
+      "<span class='chapter-number'>10</span>  <span class='chapter-title'>What came out of it</span>"
+    ]
+  },
+  {
+    "objectID": "10-what-came-out-of-it.html#what-this-pilot-does-not-do",
+    "href": "10-what-came-out-of-it.html#what-this-pilot-does-not-do",
+    "title": "10  What came out of it",
+    "section": "10.7 What this pilot does not do",
+    "text": "10.7 What this pilot does not do\nEvery number here comes from a market that was invented, with take-up curves set by hand and an adverse-selection strength chosen rather than estimated. The rule prices at every checkout, sees its outcome immediately, and never forgets. A study that wanted to be believed about a real book would fit the curves to real take-up data, estimate the selection, allow for outcomes that arrive a year late, and batch the decision by default.\nWhat it does settle is narrower and it’s measured: the value of a shared prior isn’t monotone in how little data you have. It turns negative when the grid is fine enough, and it survives neither a slow decision cycle nor a market that moves.\nRuns from 10-what-came-out-of-it.qmd; shared code in R/.",
+    "crumbs": [
+      "<span class='chapter-number'>10</span>  <span class='chapter-title'>What came out of it</span>"
+    ]
+  },
+  {
+    "objectID": "limitations.html",
+    "href": "limitations.html",
+    "title": "Appendix A — Limitations",
+    "section": "",
+    "text": "A.1 What is assumed\nEverything measured here is measured within the assumptions listed below.\nThe demand curves are invented. The take-up curves in R/market.R are set by hand, so that weaker bands break even later and shop around less. Knowing the truth isn’t a flaw here: a bandit is an online algorithm, a recorded dataset contains no answer for prices that were never offered, and “margin lost” is defined against the best price, so measuring it at all needs a market whose best price is known. What simulation can’t tell you is whether these curves look like anyone’s real book. Fitting them to real take-up data is the first thing a full study would do that this pilot doesn’t.\nAdverse selection is modelled, but its strength is chosen. Loss rises with the price (chapter 4), which is the right shape; how fast it rises is a number I picked. In a real book it would be estimated, and getting it wrong is one of the ordinary ways to lose money. It’s also the assumption that moves the answer most:\nFigure A.1: The best price for each band, under four different strengths of adverse selection. The value used here is marked.\nAt zero the weakest bands are priced at the top of the card, because nothing stops a provider from charging more. As selection strengthens they’re priced lower and the whole grid flattens. The direction isn’t in doubt. The size of it here is a choice.\nOnly demand is learned. Risk isn’t. The rule learns take-up. Expected loss is given and stays given, so nothing here learns to price credit risk.\nThat split is how the work is actually divided — the scorecard is rebuilt on a slow cycle with heavy governance, the pricing grid moves on a fast one — but it is still the ceiling on the claim. A delayed and censored outcome is a harder problem and this analysis doesn’t touch it. Read the result as demand learning under a risk-adjusted objective, not as risk learning.\nOnly the shopper pays. A provider earns from the merchant as well: a fee on the transaction, negotiated per merchant and often larger than the interest on a short plan. That revenue is missing here, and it changes two things. It shifts the profitable range of the card downwards, because a plan that breaks even on interest alone is already profitable once the merchant fee is counted. And it gives the provider a reason to price for volume that this model can’t express, since every plan written also earns the fee. What it doesn’t change is the comparison between the rules: the fee is the same whichever price is quoted.\nBands are given. They arrive labelled and fixed, and how the grid is cut is an input here rather than a decision.\nThe obvious objection is that a contextual bandit would price on the shopper’s features and never need a grid. It wouldn’t remove the question, though — it would relocate it. Such a model shares strength across shoppers through its features instead of across bands through a prior, and it meets the same cold start the moment a merchant or a category arrives that its features have never seen. “How much should this new context borrow from the ones we know” is this analysis, in a different parameterisation.\nA grid is also an operational fact, not only a modelling choice: a price has to be disclosed, configured and signed off, and monitoring needs populations rather than per-shopper functions.\nThe card is fixed. 21 prices, chosen in advance, never revised.\nPrices are treated as unrelated to each other, and they aren’t. Take-up falls as the price rises, in every band, and the rule doesn’t know it: it holds 21 independent beliefs per band where a two-parameter demand curve would do. That is 252 unknowns instead of 24.\nThe cost is measured rather than guessed. Chapter 7 fits the curve and it removes about four times as much margin as the shared prior does — so using the shape of demand comes first, and borrowing second. That comparison flatters the curve, because this market generates take-up from the same shape the curve fits, and how much survives misspecification can’t be measured in a simulator that isn’t misspecified.\nMargin is computed on the whole basket. A plan paid over twelve months has a falling balance, so a real provider earns interest on less than the full €600. Every price on the card is treated the same way here, so the comparison between them is unaffected, but the absolute figures are on the generous side.\nThe legal price cap isn’t modelled. Consumer credit has a statutory maximum in most markets. Every price here is below it, so it never binds. A provider whose best price would sit above the cap has a different problem, and this analysis doesn’t describe it.\nOne market. Every number comes from one set of band parameters. Chapter 8 varies how many bands there are, but not the shape of the curves. Variation across markets isn’t measured.",
+    "crumbs": [
+      "Appendices",
+      "<span class='chapter-number'>A</span>  <span class='chapter-title'>Limitations</span>"
+    ]
+  },
+  {
+    "objectID": "limitations.html#what-this-is-a-stylised-version-of",
+    "href": "limitations.html#what-this-is-a-stylised-version-of",
+    "title": "Appendix A — Limitations",
+    "section": "A.2 What this is a stylised version of",
+    "text": "A.2 What this is a stylised version of\nProviders do optimise pricing grids against take-up and risk — there are vendors whose whole business is selling that machinery. What they don’t do is run an online bandit on the live price.\nStandard practice is champion/challenger: the current grid runs on most of the traffic, a variant on a carved-out slice, and the two are compared once the slice has run long enough to say something (Thomas, Edelman, and Crook 2002). Elasticity is estimated offline from the result and the grid is re-optimised.\nThompson sampling here is a stylised version of that, splitting traffic continuously instead of in slices. That’s a choice about measurement, not realism: continuous allocation is what makes the effect of the prior visible at this sample size. Three things it skips, each a reason the industry works the other way:\n\nA model that sets prices has to be documented and validated. “The posterior sampled high that afternoon” is a hard sentence to put in model documentation.\nExploring means knowingly quoting someone a worse price — not because they’re riskier, but because the algorithm is unsure. That’s a conduct question before it’s a technical one.\nThe outcome that matters is delayed, as above.\n\nIt also re-prices at every checkout. An automated checkout can, which is why the analysis is set at one; chapter 9 measures what batching costs instead.\nSo this describes what a provider would find if it priced this way, not how providers price.",
+    "crumbs": [
+      "Appendices",
+      "<span class='chapter-number'>A</span>  <span class='chapter-title'>Limitations</span>"
+    ]
+  },
+  {
+    "objectID": "limitations.html#what-it-does-settle",
+    "href": "limitations.html#what-it-does-settle",
+    "title": "Appendix A — Limitations",
+    "section": "A.3 What it does settle",
+    "text": "A.3 What it does settle\nTwo things, both measured. The value of a shared prior depends on how finely the book is cut, and it falls away at both ends. And a change in demand and a change in funding cost have completely different consequences, for a reason that is mechanical rather than empirical.\nRuns from limitations.qmd; shared code in R/.\n\n\n\n\nThomas, Lyn C., David B. Edelman, and Jonathan N. Crook. 2002. Credit Scoring and Its Applications. SIAM.",
+    "crumbs": [
+      "Appendices",
+      "<span class='chapter-number'>A</span>  <span class='chapter-title'>Limitations</span>"
+    ]
+  },
+  {
+    "objectID": "method-note.html",
+    "href": "method-note.html",
+    "title": "Appendix B — One campaign tells you nothing",
+    "section": "",
+    "text": "B.1 How the comparison is made\nEvery outcome in a campaign is random. Run the same rule twice on the same book and it ends in two different places, and the gap between them is not small.\nThe lines cross. On 13% of runs the shared prior ends up behind the independent rule, even though it is ahead by 5.8% on average. The independent rule alone ends anywhere between 10.6% and 12.3% of the margin available — a spread several times wider than the difference this book is about.\nSo one campaign is not evidence. Most bandit tutorials show exactly one.\nBoth rules see the same shoppers, in the same order, with the same luck: the arrival sequence and the coin flip behind each take-up decision are drawn once, before the campaign starts, so a rule’s own sampling cannot shift them. The two can then be compared inside each campaign — subtract one final figure from the other, then average those differences.\nThat pairing is worth having but it is not magic. The two rules quote different prices, so they diverge whatever they share; the correlation between them here is 0.58, and the paired standard error is 1.42 times smaller than the unpaired one. Most of the precision in this analysis comes from running many campaigns, not from pairing them.\nMargin lost is what the bandit literature calls regret, measured against the best price rather than against a fitted baseline (Lai and Robbins 1985; Bubeck and Cesa-Bianchi 2012).\nThe rule for the rest of this analysis: every number comes from at least 30 campaigns, and every difference is reported with the standard error of that difference. A difference smaller than two of them is reported as not measured, not as a small win.\nRuns from method-note.qmd; shared code in R/.",
+    "crumbs": [
+      "Appendices",
+      "<span class='chapter-number'>B</span>  <span class='chapter-title'>One campaign tells you nothing</span>"
+    ]
+  },
+  {
+    "objectID": "method-note.html#how-the-comparison-is-made",
+    "href": "method-note.html#how-the-comparison-is-made",
+    "title": "Appendix B — One campaign tells you nothing",
+    "section": "",
+    "text": "Bubeck, Sébastien, and Nicolò Cesa-Bianchi. 2012. “Regret Analysis of Stochastic and Nonstochastic Multi-Armed Bandit Problems.” Foundations and Trends in Machine Learning 5 (1): 1–122.\n\n\nLai, T. L., and Herbert Robbins. 1985. “Asymptotically Efficient Adaptive Allocation Rules.” Advances in Applied Mathematics 6 (1): 4–22.",
+    "crumbs": [
+      "Appendices",
+      "<span class='chapter-number'>B</span>  <span class='chapter-title'>One campaign tells you nothing</span>"
+    ]
+  },
+  {
+    "objectID": "references-list.html",
+    "href": "references-list.html",
+    "title": "Appendix C — References",
+    "section": "",
+    "text": "The formulas and the framing in this analysis are standard. This is where they come from.\nThompson sampling. The rule itself is Thompson (1933). Russo et al. (2018) is the modern treatment, Chapelle and Li (2011) the empirical case for it, and Lai and Robbins (1985) and Bubeck and Cesa-Bianchi (2012) the definition of regret it is judged by.\nBorrowing strength. Empirical Bayes is Robbins (1956) and Efron and Morris (1973); Casella (1985) is a short introduction and Gelman et al. (2013) covers the Beta-Binomial case used here.\nSharing a prior between bandits. Kveton et al. (2021) and Hong et al. (2022) learn a prior across related bandit problems and bound the regret of doing so; Gentile, Li, and Zappella (2014) groups arms instead. This analysis measures when the mechanism stops paying rather than proposing it.\nPricing while learning demand. Phillips (2005) for revenue management, den Boer (2015) for the survey of dynamic pricing with demand estimation.\nAdverse selection. Akerlof (1970) for the mechanism, Stiglitz and Weiss (1981) for credit rationing, which is the reason a lender cannot price its way out of risk.\nBatching and forgetting. Perchet et al. (2016) on batched bandits, Garivier and Moulines (2011) and Besbes, Gur, and Zeevi (2014) on bandits in a market that moves.\nCredit strategy in practice. Thomas, Edelman, and Crook (2002) for scoring, pricing grids and champion/challenger testing.\n\n\nAkerlof, George A. 1970. “The Market for ‘Lemons’:\nQuality Uncertainty and the Market Mechanism.” The Quarterly\nJournal of Economics 84 (3): 488–500.\n\n\nBesbes, Omar, Yonatan Gur, and Assaf Zeevi. 2014. “Stochastic\nMulti-Armed-Bandit Problem with Non-Stationary Rewards.” In\nAdvances in Neural Information Processing Systems.\n\n\nBubeck, Sébastien, and Nicolò Cesa-Bianchi. 2012. “Regret Analysis\nof Stochastic and Nonstochastic Multi-Armed Bandit Problems.”\nFoundations and Trends in Machine Learning 5 (1): 1–122.\n\n\nCasella, George. 1985. “An Introduction to Empirical Bayes Data\nAnalysis.” The American Statistician 39 (2): 83–87.\n\n\nChapelle, Olivier, and Lihong Li. 2011. “An Empirical Evaluation\nof Thompson Sampling.” In Advances in Neural Information\nProcessing Systems.\n\n\nden Boer, Arnoud V. 2015. “Dynamic Pricing and Learning:\nHistorical Origins, Current Research, and New Directions.”\nSurveys in Operations Research and Management Science 20 (1):\n1–18.\n\n\nEfron, Bradley, and Carl Morris. 1973. “Stein’s Estimation Rule\nand Its Competitors—an Empirical Bayes Approach.” Journal of\nthe American Statistical Association 68 (341): 117–30.\n\n\nGarivier, Aurélien, and Eric Moulines. 2011. “On Upper-Confidence\nBound Policies for Switching Bandit Problems.” In Algorithmic\nLearning Theory, 174–88.\n\n\nGelman, Andrew, John B. Carlin, Hal S. Stern, David B. Dunson, Aki\nVehtari, and Donald B. Rubin. 2013. Bayesian Data Analysis. 3rd\ned. CRC Press.\n\n\nGentile, Claudio, Shuai Li, and Giovanni Zappella. 2014. “Online\nClustering of Bandits.” In Proceedings of the 31st\nInternational Conference on Machine Learning.\n\n\nHong, Joey, Branislav Kveton, Manzil Zaheer, and Mohammad Ghavamzadeh.\n2022. “Hierarchical Bayesian Bandits.” In\nProceedings of the 25th International Conference on Artificial\nIntelligence and Statistics.\n\n\nKveton, Branislav, Mikhail Konobeev, Manzil Zaheer, Chih-Wei Hsu, Martin\nMladenov, Craig Boutilier, and Csaba Szepesvári. 2021.\n“Meta-Thompson Sampling.” In Proceedings of the 38th\nInternational Conference on Machine Learning.\n\n\nLai, T. L., and Herbert Robbins. 1985. “Asymptotically Efficient\nAdaptive Allocation Rules.” Advances in Applied\nMathematics 6 (1): 4–22.\n\n\nPerchet, Vianney, Philippe Rigollet, Sylvain Chassang, and Erik\nSnowberg. 2016. “Batched Bandit Problems.” The Annals\nof Statistics 44 (2): 660–81.\n\n\nPhillips, Robert L. 2005. Pricing and Revenue Optimization.\nStanford University Press.\n\n\nRobbins, Herbert. 1956. “An Empirical Bayes Approach to\nStatistics.” In Proceedings of the Third Berkeley Symposium\non Mathematical Statistics and Probability, 1:157–63.\n\n\nRusso, Daniel, Benjamin Van Roy, Abbas Kazerouni, Ian Osband, and Zheng\nWen. 2018. “A Tutorial on Thompson Sampling.”\nFoundations and Trends in Machine Learning 11 (1): 1–96.\n\n\nStiglitz, Joseph E., and Andrew Weiss. 1981. “Credit Rationing in\nMarkets with Imperfect Information.” The American Economic\nReview 71 (3): 393–410.\n\n\nThomas, Lyn C., David B. Edelman, and Jonathan N. Crook. 2002.\nCredit Scoring and Its Applications. SIAM.\n\n\nThompson, William R. 1933. “On the Likelihood That One Unknown\nProbability Exceeds Another in View of the Evidence of Two\nSamples.” Biometrika 25 (3–4): 285–94.",
+    "crumbs": [
+      "Appendices",
+      "<span class='chapter-number'>C</span>  <span class='chapter-title'>References</span>"
+    ]
+  }
+]

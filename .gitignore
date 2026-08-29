@@ -1,0 +1,21 @@
+# Quarto. docs/ IS committed — it is the published site. _freeze/ is only a
+# local render cache.
+.quarto/
+_site/
+_freeze/
+*.knit.md
+/*.html
+/*_files/
+
+# Simulation output is rebuilt by the pages themselves; nothing here is data
+# that took an hour to produce.
+out/
+
+.Rhistory
+.RData
+.Rproj.user/
+*.Rproj
+.DS_Store
+.Renviron
+
+/.quarto/

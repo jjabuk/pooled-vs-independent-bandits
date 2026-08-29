@@ -1,0 +1,66 @@
+---
+title: "The checkout"
+subtitle: "What is priced, and who sets the price"
+---
+
+```{r}
+#| label: setup
+#| include: false
+source("R/_common.R")
+mkt <- make_market()
+```
+
+## What is being priced
+
+Not every buy-now-pay-later product has a price to set. The interest-free pay-in-4 is paid for
+by the merchant, and the shopper has nothing to react to. This analysis is about the **longer
+instalment plan**, where the shopper pays for the credit — the only version of the product where
+a pricing decision exists at all.
+
+## Who decides it
+
+The advertisement says "from 10%", and the word doing the work is *from*.
+
+Published: a range, a representative example, the fee schedule. 
+
+Not published: the price this shopper will see. That comes from the risk band, the basket and
+the merchant, and the shopper learns it at the checkout. Two people buying the same afternoon
+get quoted differently, and that's ordinary risk-based pricing rather than an irregularity.
+
+The law caps what a consumer lender can charge. Every price on the card used here sits below
+that cap, so it never binds and plays no part in the analysis.
+
+Setting a price while you're still learning what demand looks like is a standard problem in
+revenue management [@phillips2005]. @denboer2015 surveys the version where the demand curve has
+to be estimated as you go.
+
+## Why this product and not another
+
+How much freedom there is to price the individual depends entirely on what's being sold:
+
+| Product | Room to price the individual |
+|---|---|
+| **Instalment plan at checkout** | **a great deal, decided automatically, thousands of times a day** |
+| Cash loan from a bank | a great deal, but the grid is revised on a schedule |
+| Credit card | almost none; usually one posted rate |
+| Deposits | none; one posted rate for everyone |
+
+The checkout is where per-shopper pricing is genuinely automatic and genuinely frequent. A
+credit card posted at one rate for everybody would make this analysis unnecessary.
+
+It's also where the question of this analysis keeps coming back rather than arriving once. A
+provider adds a merchant, a category, a new basket-size split, and the grid grows a band that
+has never quoted anybody.
+
+## What the business looks like
+
+Most checkouts don't become plans — at the best price for each band, roughly a third of shoppers
+take one. The rest pay another way and the provider earns nothing from them. That's why the
+price is chosen to maximise margin **per checkout** rather than per plan: a price that earns a
+lot from the few who accept can still be the wrong price.
+
+```{r}
+#| output: asis
+#| echo: false
+source_note("02-the-checkout.qmd")
+```

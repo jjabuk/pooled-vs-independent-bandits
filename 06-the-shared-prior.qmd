@@ -1,0 +1,223 @@
+---
+title: "The shared prior"
+subtitle: "How a band uses what the other bands have learned"
+---
+
+```{r}
+#| label: setup
+#| include: false
+source("R/_common.R")
+mkt <- make_market()
+tr_i <- run_trace(mkt, function(x) rule_thompson(x, pooled = FALSE),
+                  checkouts = CHECKOUTS, checkpoints = c(150L, 600L), seed = 11L)
+tr_p <- run_trace(mkt, function(x) rule_thompson(x, pooled = TRUE),
+                  checkouts = CHECKOUTS, checkpoints = c(150L, 600L), seed = 11L)
+K <- which.min(abs(mkt$rates - 0.24))
+# For the shrinkage figure, the price the rules actually used most, so there is
+# something to plot.
+K2 <- which.max(colSums(tr_p[["600"]]$taken + tr_p[["600"]]$passed))
+```
+
+[Chapter 5](05-how-the-rule-works.qmd) described a rule that learns each band
+separately. This chapter changes one thing: where a band's initial belief comes from.
+
+## The mechanism
+
+For one price on the card, look at the bands that have quoted it enough times for their
+take-up rates to be meaningful. Calculate the mean and variance of those rates across bands,
+then find the Beta distribution that matches them:
+
+$$
+\phi = \frac{m(1-m)}{v} - 1, \qquad \alpha = m\phi, \qquad \beta = (1-m)\phi
+$$
+
+That Beta becomes the starting point (prior) every band uses for that price. A band's belief is then
+$\text{Beta}(\alpha + \text{taken},\ \beta + \text{declined})$: a band with no history starts
+from what other bands have learned. A band with lots of data overwhelms the prior and follows its
+own experience.
+
+Statisticians call this **borrowing strength**. It's empirical Bayes using method of moments
+[@robbins1956; @efron1973]. @casella1985 gives a short introduction and @gelman2013 covers the
+Beta-Binomial case in detail. The implementation is twenty lines in `R/policies.R`, recomputed
+every 50 checkouts, with four safety checks.
+
+| Guard | Why |
+|---|---|
+| a band needs 5 quotes before it contributes | one or two outcomes don't make a rate |
+| a price needs 3 contributing bands | mean and variance need multiple data points |
+| the spread must fit a Beta | $v < m(1-m)$, or the math has no solution |
+| the concentration is capped | otherwise three bands that agree early create an unshakeable prior |
+
+The last one is more important than it sounds. Without it, an early coincidence becomes unshakeable,
+and every other band inherits that conviction.
+
+Sharing priors across bandits isn't new. @kveton2021meta and @hong2022hierarchical
+learn priors across related bandit problems and prove regret bounds. @gentile2014 groups arms instead.
+This analysis adds the empirical question: under what conditions does borrowing stop helping?
+That's [chapter 8](08-how-finely-to-cut-the-card.qmd).
+
+## What it does to a belief
+
+```{r}
+#| label: fig-posteriors
+#| fig-cap: "What one band believed about one price, early and late, under both rules."
+#| fig-height: 4.0
+seg <- which.min(rowSums(tr_i[["600"]]$taken + tr_i[["600"]]$passed))
+grid <- seq(0.001, 0.999, length.out = 400)
+dens <- rbindlist(lapply(c("150", "600"), function(tt) {
+  rbindlist(list(
+    data.table(t = as.integer(tt), rule = "one bandit per band", x = grid,
+               d = dbeta(grid,
+                         tr_i[[tt]]$alpha[seg, K] + tr_i[[tt]]$taken[seg, K],
+                         tr_i[[tt]]$beta[seg, K] + tr_i[[tt]]$passed[seg, K])),
+    data.table(t = as.integer(tt), rule = "shared prior across bands", x = grid,
+               d = dbeta(grid,
+                         tr_p[[tt]]$alpha[seg, K] + tr_p[[tt]]$taken[seg, K],
+                         tr_p[[tt]]$beta[seg, K] + tr_p[[tt]]$passed[seg, K]))
+  ))
+}))
+ggplot(dens, aes(x, d, colour = rule)) +
+  geom_vline(xintercept = mkt$q_before[seg, K], colour = "grey40",
+             linetype = "22", linewidth = 0.6) +
+  geom_line(linewidth = 0.9) +
+  facet_wrap(~paste0("after ", t, " checkouts")) +
+  scale_colour_manual(values = rule_colours, name = NULL) +
+  scale_x_continuous(labels = label_percent(accuracy = 1)) +
+  labs(
+    title = sprintf("Band %d at %s: what each rule believes after 150 and 600 checkouts",
+                    seg, rate(mkt$rates[K])),
+    subtitle = "Belief about take-up rate for this band. Dashed line: the truth",
+    x = "Take-up", y = "Density",
+    caption = "The least-quoted band in the campaign, at one price."
+  )
+```
+
+The independent belief is still almost flat — this band has barely been quoted. The
+shared belief is already narrow and close to the truth. Not because it learned faster,
+but because it started from what other bands already knew.
+
+## What it does across all bands at once
+
+```{r}
+#| label: fig-shrinkage
+#| fig-cap: "One price on the card. What each band had seen, against what each rule believes."
+#| fig-height: 4.2
+st_i <- tr_i[["600"]]
+st_p <- tr_p[["600"]]
+n_i <- st_i$taken[, K2] + st_i$passed[, K2]
+n_p <- st_p$taken[, K2] + st_p$passed[, K2]
+shrink <- rbindlist(list(
+  data.table(band = seq_len(mkt$n_bands),
+             seen = st_i$taken[, K2] / pmax(n_i, 1), n = n_i,
+             belief = (st_i$alpha[, K2] + st_i$taken[, K2]) /
+               (st_i$alpha[, K2] + st_i$taken[, K2] + st_i$beta[, K2] + st_i$passed[, K2]),
+             rule = "one bandit per band"),
+  data.table(band = seq_len(mkt$n_bands),
+             seen = st_p$taken[, K2] / pmax(n_p, 1), n = n_p,
+             belief = (st_p$alpha[, K2] + st_p$taken[, K2]) /
+               (st_p$alpha[, K2] + st_p$taken[, K2] + st_p$beta[, K2] + st_p$passed[, K2]),
+             rule = "shared prior across bands")
+))
+ggplot(shrink[n >= 2], aes(seen, belief, colour = rule)) +
+  geom_abline(slope = 1, intercept = 0, colour = "grey60", linetype = "22") +
+  geom_point(aes(size = n), alpha = 0.75) +
+  scale_x_continuous(labels = label_percent(accuracy = 1)) +
+  scale_y_continuous(labels = label_percent(accuracy = 1)) +
+  scale_colour_manual(values = rule_colours, name = NULL) +
+  scale_size_continuous(range = c(2, 7), name = "quotes so far") +
+  labs(
+    title = sprintf("At %s (the most-quoted price) after 600 checkouts", rate(mkt$rates[K2])),
+    subtitle = "Dashed line: believing exactly what you've seen",
+    x = "Take-up this band has actually seen", y = "What the rule believes"
+  )
+```
+
+The independent rule sits close to the dashed line: it believes exactly what it has seen, no matter how little.
+The shared prior pulls beliefs toward the middle, pulling hardest for bands with the fewest quotes.
+That's the whole mechanism in one picture — and also the risk. A band that's truly different
+gets pulled away from its own truth.
+
+## Is the prior any good?
+
+The prior above is estimated from what the bands have seen — the same thin data
+everything else uses. This raises a key question: when
+borrowing fails, is borrowing itself a bad idea, or is **our estimate of what to
+borrow** just poor?
+
+These look identical from outside. To separate them, use a control impossible in practice:
+give the rule the true prior (computed from the market's real take-up rates) and never update it.
+
+```{r}
+#| label: fig-oracle
+#| fig-cap: "The estimated prior vs. the true prior. Anything between the two lines is the
+#|   cost of estimation error."
+#| fig-height: 4.4
+ORACLE_REPS <- 30L
+grids <- c(6L, 12L, 24L, 48L, 96L, 192L, 288L)
+orc <- rbindlist(lapply(grids, function(G) {
+  m <- make_market(n_bands = G)
+  r <- run_many(m, oracle_rules(), checkouts = CHECKOUTS, reps = ORACLE_REPS)
+  est <- paired_saving(r, "one bandit per band", "shared prior across bands")
+  ora <- paired_saving(r, "one bandit per band", "prior handed over, not estimated")
+  rbindlist(list(
+    data.table(bands = G, prior = "estimated from the other bands",
+               share = est$share, se = est$se_share),
+    data.table(bands = G, prior = "handed over, not estimated",
+               share = ora$share, se = ora$se_share)
+  ))
+}))
+
+ggplot(orc, aes(bands, share, colour = prior, fill = prior)) +
+  geom_hline(yintercept = 0, colour = "grey40", linewidth = 0.5) +
+  geom_ribbon(aes(ymin = share - 2 * se, ymax = share + 2 * se),
+              alpha = 0.15, colour = NA) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2.4) +
+  scale_x_continuous(trans = "log2", breaks = grids,
+                     sec.axis = sec_axis(~ CHECKOUTS / ., name = "Checkouts per band",
+                                         breaks = round(CHECKOUTS / grids))) +
+  scale_y_continuous(labels = label_percent(accuracy = 1)) +
+  scale_colour_manual(values = c("estimated from the other bands" = pal$main,
+                                 "handed over, not estimated" = "#7b3294"), name = NULL) +
+  scale_fill_manual(values = c("estimated from the other bands" = pal$main,
+                               "handed over, not estimated" = "#7b3294"), guide = "none") +
+  labs(
+    title = "Borrowing improves as data thins. Estimating what to borrow degrades.",
+    subtitle = sprintf("Margin saved vs. one bandit per band (%d campaigns per grid)",
+                       ORACLE_REPS),
+    x = "Bands in the pricing grid (log scale)", y = "Margin saved by borrowing"
+  )
+```
+
+The two lines tell opposite stories. The gap between them is everything.
+
+**Borrowing itself gets more valuable as data gets thinner.** Given the true prior, a
+band with only `r n0(CHECKOUTS / max(grids), 0)` checkouts saves
+`r pc(orc[bands == max(grids) & prior == "handed over, not estimated"]$share)` — far more than at
+`r min(grids)` bands, where each band has enough data that the prior barely helps.
+
+**Estimating the prior gets less reliable at exactly the same rate.** Beyond
+`r orc[prior == "estimated from the other bands" & share < 0][1]$bands` bands, the estimated
+prior is worse than not borrowing at all.
+
+So the failure at fine grids ([chapter 8](08-how-finely-to-cut-the-card.qmd) has the details)
+is **not evidence against borrowing itself.** It's evidence against this estimation method.
+Method of moments on a handful of bands is a weak estimator. It fails
+before the idea does.
+
+## What is and is not borrowed
+
+- **Across bands, within one price.** What band 10 learned at `r rate(mkt$rates[K])` says
+  nothing about `r rate(mkt$rates[K + 1])`. Those are separate unknowns.
+- **Never about margin.** Contribution was always known.
+- **Only until the band knows better.** Once a band's own data reaches hundreds of observations,
+  a prior worth a few dozen stops mattering. The two rules converge.
+
+The last point explains why borrowing helps early but not late — and in
+[chapter 8](08-how-finely-to-cut-the-card.qmd), why it helps with a dozen bands but not with three.
+
+```{r}
+#| output: asis
+#| echo: false
+source_note("06-the-shared-prior.qmd")
+```

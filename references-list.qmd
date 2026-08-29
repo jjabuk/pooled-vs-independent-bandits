@@ -1,0 +1,31 @@
+---
+title: "References"
+---
+
+The formulas and the framing in this analysis are standard. This is where they come from.
+
+**Thompson sampling.** The rule itself is @thompson1933. @russo2018tutorial is the modern
+treatment, @chapelle2011 the empirical case for it, and @lai1985 and @bubeck2012 the definition
+of regret it is judged by.
+
+**Borrowing strength.** Empirical Bayes is @robbins1956 and @efron1973; @casella1985 is a short
+introduction and @gelman2013 covers the Beta-Binomial case used here.
+
+**Sharing a prior between bandits.** @kveton2021meta and @hong2022hierarchical learn a prior
+across related bandit problems and bound the regret of doing so; @gentile2014 groups arms
+instead. This analysis measures when the mechanism stops paying rather than proposing it.
+
+**Pricing while learning demand.** @phillips2005 for revenue management, @denboer2015 for the
+survey of dynamic pricing with demand estimation.
+
+**Adverse selection.** @akerlof1970 for the mechanism, @stiglitz1981 for credit rationing, which
+is the reason a lender cannot price its way out of risk.
+
+**Batching and forgetting.** @perchet2016 on batched bandits, @garivier2011 and @besbes2014 on
+bandits in a market that moves.
+
+**Credit strategy in practice.** @thomas2002 for scoring, pricing grids and champion/challenger
+testing.
+
+::: {#refs}
+:::
